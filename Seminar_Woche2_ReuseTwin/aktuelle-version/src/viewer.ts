@@ -118,8 +118,8 @@ interface Flight {
   clip: [number, number]; // near, far at the end of the move
   t0: number;
 }
-const SELECT = new THREE.Color("#ff7a00");
-const HOVER = new THREE.Color("#ffd23f");
+const SELECT = new THREE.Color("#c8643b"); // Akzentfarbe (Terrakotta)
+const HOVER = new THREE.Color("#e7a582");
 
 export class Viewer {
   readonly renderer: THREE.WebGLRenderer;

@@ -1,0 +1,105 @@
+/* Neues Aussehen (Dezember 2026): ruhige Widget-Karten, Salbei-Palette, Schrift Outfit, Terrakotta als Akzent.
+   Liegt über style.css und student.css; wer zum alten Aussehen zurück will, entfernt nur diese Datei aus den HTML-Seiten.
+   Palette: #28332B · #53634C · #879477 · #B8B99A · #E1D8BC · #F7F1E5, Akzent (Komplementärfarbe) #C8643B. */
+
+@font-face {
+  font-family: "Outfit"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("./fonts/outfit-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Outfit"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("./fonts/outfit-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  --bg: #efe9dc; --paper: #f7f1e5; --card: #fbf8f1; --line: #e4dcc7; --text: #28332b; --soft: #53634c; --muted: #879477;
+  --accent: #c8643b; --accent-ink: #a64d29; --primary: #c8643b; --on-bg: #f4e0d4; --on-line: #e8bea6;
+  --green: #53634c; --green-bg: #e3e6d6;
+  --shadow: 0 1px 2px rgba(40, 51, 43, .04), 0 10px 30px rgba(40, 51, 43, .07);
+  --chip: #f0eadb; --chip-hover: #e7dfca; --soft-box: #f3eddf; --code: #efe8d8;
+  --details: rgba(251, 248, 241, .94); --header-fade: rgba(239, 233, 220, .9); --control: rgba(251, 248, 241, .94);
+  --scroll: #d9d0b8; --dot: 135, 148, 119; --user-bubble: #f4e0d4; --input: #fdfbf6;
+  --ev-source: #5f8a4f; --ev-computed: #5b7f97; --ev-inferred: #c39a3a; --ev-unknown: #b8b99a;
+  --radius: 20px;
+  font-family: "Outfit", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px; letter-spacing: .005em;
+}
+:root[data-theme="dark"] {
+  --bg: #1b211c; --paper: #212922; --card: #28332b; --line: #36433a; --text: #f7f1e5; --soft: #b8b99a; --muted: #879477;
+  --accent: #e08a5f; --accent-ink: #eda27c; --primary: #c8643b; --on-bg: #4a3328; --on-line: #7a4a33;
+  --green: #b8b99a; --green-bg: #2f3a30;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .25), 0 12px 30px rgba(0, 0, 0, .3);
+  --chip: #2f3a31; --chip-hover: #374438; --soft-box: #242d25; --code: #2f3a31;
+  --details: rgba(40, 51, 43, .94); --header-fade: rgba(27, 33, 28, .9); --control: rgba(40, 51, 43, .94);
+  --scroll: #435045; --dot: 184, 185, 154; --user-bubble: #4a3328; --input: #242d25;
+  --ev-source: #9fbf8b; --ev-computed: #93b4c9; --ev-inferred: #e3c07a; --ev-unknown: #879477;
+}
+
+/* Schrift: auch Knöpfe und Felder, etwas leichter als bisher */
+button, a.button, input, select, textarea { font-family: inherit; }
+button, a.button { font-weight: 500; letter-spacing: .01em; }
+strong, b, h1, h2, h3, h4 { font-weight: 600; }
+.section-title { font-weight: 500; letter-spacing: .08em; color: var(--muted); }
+.shell-tabs a { font-weight: 500; }
+
+/* Rahmen und Flächen: die Seitenspalten schweben als Karten über dem Hintergrund */
+body.shell { background: var(--bg); }
+.shell-top { background: transparent; border-bottom: none; padding: 12px 22px 6px; }
+.shell-bottom { background: transparent; border-top: none; color: var(--muted); }
+.shell-left, .shell-right {
+  background: var(--card); border: none; border-radius: var(--radius); box-shadow: var(--shadow);
+  margin: 6px 12px 10px; overflow: hidden auto;
+}
+.shell-center { background: var(--bg); }
+body.inventory #chat-panel, #slot-left { border-color: var(--line); }
+
+/* Knöpfe: Akzent nur für Wichtiges, sonst ruhig */
+button, a.button { border-radius: 999px; }
+button.secondary, a.button.secondary { box-shadow: none; background: var(--chip); border-color: transparent; }
+button.secondary:hover, a.button.secondary:hover { background: var(--chip-hover); }
+input, select, textarea { border-radius: 12px; border-color: var(--line); background: var(--input); box-shadow: none; }
+input:focus, select:focus, textarea:focus { border-color: var(--on-line); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
+input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--accent); }
+
+/* Aktive Reiter und Umschalter in der Akzentfarbe */
+.shell-tabs { background: var(--chip); border-color: transparent; }
+.shell-tabs a.active { color: var(--accent-ink); }
+.parts-tab[aria-selected="true"] { color: var(--accent-ink); background: var(--on-bg); }
+
+/* Schwebende Felder im Viewer (Katalog, Darstellung, Infokarte): Widgets mit großem Radius, ohne Glaseffekt */
+.catalog-panel, .info-card, .explosion-panel, .floating-panel {
+  border-radius: var(--radius); border-color: transparent; box-shadow: var(--shadow); background: var(--details);
+}
+
+/* Tabellen: luftiger, ohne harte Linien */
+.parts-table td { border-bottom-color: color-mix(in srgb, var(--line) 70%, transparent); }
+.parts-table tr.parts-folder td { background: transparent; border-bottom-color: var(--line); padding-top: 8px; padding-bottom: 8px; }
+.parts-table tr.parts-folder:hover td { background: var(--chip); }
+.parts-table tbody tr.selected { background: var(--on-bg); }
+.parts-table tbody tr.selected td { color: var(--accent-ink); }
+
+/* 2D-Katalog: Füllung in der Materialfarbe, Auswahl in Terrakotta */
+.catalog-2d-fill { fill: color-mix(in srgb, var(--mat, #d6d2c6) 75%, var(--card)); }
+.catalog-2d-part:hover .catalog-2d-fill { fill: var(--mat, #d6d2c6); }
+.catalog-2d-part.selected .catalog-2d-fill { fill: color-mix(in srgb, var(--accent) 35%, var(--card)); }
+.catalog-2d-part.selected .catalog-2d-edges { stroke: var(--accent); }
+.catalog-2d-edges { stroke: color-mix(in srgb, var(--text) 70%, transparent); }
+
+/* Legende der Materialfarben unten links im Viewer */
+.material-legend {
+  position: absolute; left: 14px; bottom: 14px; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px;
+  max-width: calc(100% - 28px); padding: 8px 10px 8px 14px; border-radius: 999px; background: var(--details);
+  box-shadow: var(--shadow); font-size: 12px; color: var(--soft);
+}
+.material-legend-title { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.material-legend-items { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.material-legend-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.material-legend-item i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; box-shadow: inset 0 0 0 1px rgba(40, 51, 43, .12); }
+.material-legend.off .material-legend-items { opacity: .35; }
+button.material-legend-toggle { padding: 3px 10px; font-size: 11px; background: var(--chip); color: var(--soft); border-color: transparent; }
+button.material-legend-toggle:hover { background: var(--chip-hover); }
+.catalog-2d { background: var(--bg); }

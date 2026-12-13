@@ -1,5 +1,6 @@
 // Bedienfeld und 2D-Darstellung des Bauteilkatalogs.
 
+import { partFamily } from "./material-colors";
 import { h } from "./dom";
 import {
   CATEGORY_NAMES, EMPTY_CATALOG_FILTERS, catalogSections, type CatalogFilters, type CatalogItem,
@@ -503,7 +504,8 @@ export class CatalogPanel {
   private drawItem(item: CatalogItem, d: Drawing, ox: number, oy: number): SVGGElement {
     const tx = (x: number) => ((x - d.min[0]) * PX + ox).toFixed(1);
     const ty = (y: number) => ((y - d.min[1]) * PX + oy).toFixed(1);
-    const g = svg("g", { class: `catalog-2d-part${this.selected.has(item.id) ? " selected" : ""}` });
+    const fam = partFamily(item.part);
+    const g = svg("g", { class: `catalog-2d-part${this.selected.has(item.id) ? " selected" : ""}`, style: `--mat:${fam.hex}` });
     const outline = svg("path", {
       class: "catalog-2d-fill",
       d: d.outline.map((p, i) => `${i ? "L" : "M"}${tx(p[0])},${ty(p[1])}`).join("") + "Z",

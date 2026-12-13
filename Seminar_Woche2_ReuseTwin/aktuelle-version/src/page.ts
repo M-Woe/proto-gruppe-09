@@ -10,6 +10,8 @@ import type { CatalogItem } from "./catalog";
 import { Parts, unitsOf } from "./parts";
 import { Selection, partId } from "./selection";
 import { startRipples } from "./ripples";
+import * as THREE from "three";
+import { familyColour, LEGEND, partFamily, type MaterialFamily } from "./material-colors";
 import { Viewer, type ModelInfo } from "./viewer";
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -168,6 +170,51 @@ export async function openPage(): Promise<Page | null> {
     }
   }
   viewer.frame(undefined, undefined, false); // fit every model that is shown
+
+  // --- Materialfarben -----------------------------------------------------------------------------
+  // Jedes Bauteil bekommt die Farbe seiner Materialfamilie (Holz, Beton, Stahl …). Die Originalfarben aus
+  // der IFC-Datei (Revit-Darstellungsfarben ohne Bedeutung) lassen sich in der Legende wieder einschalten.
+  const familyOf = new Map<string, MaterialFamily>();
+  for (const p of parts.parts) {
+    familyOf.set(p.key, partFamily(p));
+  }
+  let materialColours = localStorage.getItem("reuseTwin.materialColours") !== "off";
+  const applyColours = (): void => {
+    const fn = (key: string): THREE.Color | null => {
+      const fam = familyOf.get(key);
+      return materialColours && fam ? familyColour(fam) : null;
+    };
+    for (const m of drawable) viewer.setColors(fn, m.label);
+  };
+  applyColours();
+  if (drawable.length && document.getElementById("viewport")) {
+    const counts = new Map<string, number>();
+    for (const fam of familyOf.values()) counts.set(fam.name, (counts.get(fam.name) ?? 0) + 1);
+    const toggle = h("button", { type: "button", class: "material-legend-toggle" }) as HTMLButtonElement;
+    const items = h("div", { class: "material-legend-items" });
+    for (const fam of LEGEND) {
+      const n = counts.get(fam.name);
+      if (!n) continue;
+      items.append(h("span", { class: "material-legend-item", title: `${n} Bauteile` },
+        h("i", { style: `background:${fam.hex}` }), fam.name));
+    }
+    const box = h("div", { class: "material-legend" }, h("span", { class: "material-legend-title" }, "Material"), items, toggle);
+    const sync = (): void => {
+      toggle.textContent = materialColours ? "IFC-Farben" : "Materialfarben";
+      toggle.title = materialColours
+        ? "Die Originalfarben aus der IFC-Datei zeigen (Revit-Darstellung, ohne Bedeutung)"
+        : "Bauteile wieder nach Material einfärben";
+      box.classList.toggle("off", !materialColours);
+    };
+    toggle.onclick = () => {
+      materialColours = !materialColours;
+      localStorage.setItem("reuseTwin.materialColours", materialColours ? "on" : "off");
+      applyColours();
+      sync();
+    };
+    sync();
+    $("viewport").append(box);
+  }
 
   // The model menu: which model the panels and the API calls talk about. Switching it does not reload the page —
   // all models stay in the 3D view.
