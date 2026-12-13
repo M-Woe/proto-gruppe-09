@@ -235,24 +235,40 @@ export class CatalogPanel {
     this.updateViewBox();
   }
 
-  /** Vergrößert die aktuell ausgewählte 2D-Geometrie mit einem kleinen Rand. */
+  /** Vergrößert die ausgewählten 2D-Geometrien (alle zusammen) mit einem kleinen Rand. */
   focusSelected(): void {
-    const id = this.selected.values().next().value as string | undefined;
-    if (id) this.focusItem(id);
+    this.focusItems([...this.selected]);
   }
 
   /** Vergrößert ein einzelnes 2D-Bauteil auf Basis seiner tatsächlichen Zeichnung. */
   focusItem(id: string): void {
-    const g = this.drawn.get(id);
-    if (!g) return;
-    const box = g.getBBox();
-    if (!box.width && !box.height) return;
+    this.focusItems([id]);
+  }
+
+  /** Richtet den 2D-Ausschnitt auf diese Bauteile – sichtbar neben dem Katalogfeld rechts. */
+  focusItems(ids: string[]): void {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const id of ids) {
+      const g = this.drawn.get(id);
+      if (!g) continue;
+      const b = g.getBBox();
+      x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y);
+      x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height);
+    }
+    if (!Number.isFinite(x0)) return;
+    const bw = x1 - x0, bh = y1 - y0;
     const rect = this.svg.getBoundingClientRect();
-    const aspect = rect.width / Math.max(rect.height, 1);
+    // Das Katalogfeld liegt rechts über der Zeichnung: nur die freie Fläche links davon zählt.
+    const panel = this.root.getBoundingClientRect();
+    const covered = panel.width && panel.left > rect.left ? Math.max(0, rect.right - panel.left) : 0;
+    const free = Math.max(rect.width - covered, rect.width * 0.4);
+    const aspect = free / Math.max(rect.height, 1);
     // Mindestens 3 m Ausschnitt, damit auch kleine Teile mit ihrer Umgebung zu sehen sind.
-    const width = Math.max(box.width * 2.2, box.height * 2.2 * aspect, 3 * PX);
-    const height = width / aspect;
-    this.viewBox = { x: box.x + box.width / 2 - width / 2, y: box.y + box.height / 2 - height / 2, width, height };
+    const freeWidth = Math.max(bw * 1.4, bh * 1.4 * aspect, 3 * PX);
+    const height = freeWidth / aspect;
+    const width = freeWidth * rect.width / free;
+    const cx = x0 + bw / 2, cy = y0 + bh / 2;
+    this.viewBox = { x: cx - freeWidth / 2, y: cy - height / 2, width, height };
     this.updateViewBox();
   }
 
