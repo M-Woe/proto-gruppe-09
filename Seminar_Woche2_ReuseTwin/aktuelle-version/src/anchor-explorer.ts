@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { api, type IngestResult } from "./api";
-import { AnchorAnalysisPanel } from "./anchor-analysis";
+import { AnchorAnalysisPanel, kindLabel } from "./anchor-analysis";
 import {
   classificationLabels,
   connectionLabels,
@@ -27,6 +27,13 @@ const statusOptions: [ClassificationStatus, string][] = (
 ).map((status) => [status, classificationLabels[status]]);
 
 /** Woran ein Anker automatisch erkannt wird: die deutsche Bezeichnung „Anker" (aus dem IFC-Namen, z. B. „anclajes metálicos"). */
+/** Der Ankertyp auf Deutsch: „A2-A2_anclajes metálicos" → „Anker A2-A2". */
+function anchorTypeLabel(type: string): string {
+  if (!type) return "Anker ohne Typ";
+  const code = type.replace(/[_\s-]*ancla(je|jes)\s+met[aá]lic[oa]s?/i, "").trim();
+  return code === type ? type : code ? `Anker ${code}` : "Anker";
+}
+
 function looksLikeAnchor(part: Part): boolean {
   return part.type === "Anker";
 }
@@ -151,7 +158,7 @@ export class AnchorExplorer {
     const help = h("p", { class: "anchor-help" },
       "Anker werden über ihren IFC-Namen erkannt. Eigene Angaben liegen nur im Browser, die IFC-Datei bleibt unverändert.");
 
-    this.search = h("input", { type: "search", placeholder: "Name oder GlobalId suchen", "aria-label": "Anker suchen" }) as HTMLInputElement;
+    this.search = h("input", { type: "search", placeholder: "Name oder IFC-ID suchen", "aria-label": "Anker suchen" }) as HTMLInputElement;
     this.modelFilter = h("select", { "aria-label": "Nach IFC-Modell filtern" }) as HTMLSelectElement;
     this.typeFilter = h("select", { "aria-label": "Nach Ankertyp filtern" }) as HTMLSelectElement;
     this.search.oninput = () => this.renderList();
@@ -347,7 +354,7 @@ export class AnchorExplorer {
     this.modelFilter.replaceChildren(h("option", { value: "" }, "Alle Modelle"));
     for (const model of models) this.modelFilter.append(h("option", { value: model }, model));
     this.typeFilter.replaceChildren(h("option", { value: "" }, "Alle Typen"));
-    for (const type of types) this.typeFilter.append(h("option", { value: type }, type));
+    for (const type of types) this.typeFilter.append(h("option", { value: type }, anchorTypeLabel(type)));
     this.modelFilter.value = models.includes(selectedModel) ? selectedModel : "";
     this.typeFilter.value = types.includes(selectedType) ? selectedType : "";
   }
@@ -370,7 +377,7 @@ export class AnchorExplorer {
         class: `anchor-list-item${record.anchorId === this.activeId ? " active" : ""}`,
         role: "listitem",
       },
-      h("strong", {}, record.anchorType || "Anker ohne Typ"),
+      h("strong", { title: record.anchorType }, anchorTypeLabel(record.anchorType)),
       h("small", { title: record.root.globalId }, `${this.part(record.root)?.storeyLabel.short ?? ""} · ${this.part(record.root)?.modelCode ?? record.root.model} · ${classificationLabels[record.classificationStatus]}`)) as HTMLButtonElement;
       button.onclick = () => this.activate(record, true);
       return button;
@@ -414,14 +421,14 @@ export class AnchorExplorer {
     add.disabled = this.page.selection.selectedParts().length !== 1;
     add.onclick = () => this.addSelectedComponent(record);
     const hostButton = h("button", { type: "button", class: "secondary" },
-      record.host ? "Auswahl als Host übernehmen" : "Auswahl als Host übernehmen") as HTMLButtonElement;
+      record.host ? "Auswahl als Trägerbauteil" : "Auswahl als Trägerbauteil") as HTMLButtonElement;
     hostButton.classList.add("anchor-selection-action");
     hostButton.disabled = this.page.selection.selectedParts().length !== 1;
     hostButton.onclick = () => this.setHost(record);
-    const check = h("button", { type: "button", class: "secondary" }, "AABB-Überschneidung prüfen") as HTMLButtonElement;
+    const check = h("button", { type: "button", class: "secondary" }, "Überschneidung der Hüllboxen prüfen") as HTMLButtonElement;
     check.disabled = !record.host || [record.root, ...record.components, record.host].some((ref) => this.isStale(ref));
     check.onclick = () => void this.checkGeometry(record);
-    const removeHost = h("button", { type: "button", class: "secondary" }, "Host-Zuordnung lösen");
+    const removeHost = h("button", { type: "button", class: "secondary" }, "Trägerbauteil lösen");
     removeHost.hidden = !record.host;
     removeHost.onclick = () => this.updateRecord(record.anchorId, (current) => ({
       ...current,
@@ -452,11 +459,11 @@ export class AnchorExplorer {
     this.editor.replaceChildren(
       h("p", { class: "anchor-root-name", title: part?.name ?? "" }, part?.displayName || part?.name || record.root.globalId),
       h("dl", { class: "anchor-metadata" },
-        infoRow("Typ", record.anchorType),
+        infoRow("Typ", anchorTypeLabel(record.anchorType)),
         infoRow("Status", classificationLabels[record.classificationStatus]),
         infoRow("Material", part?.materialAssigned
           ? `${part.materialLabel.label} (von uns zugeordnet)` : part?.material ? part.materialLabel.label : "Nicht vorhanden"),
-        infoRow("Host-Bauteil", hostText),
+        infoRow("Trägerbauteil", hostText),
         infoRow("Verbindung", connectionLabels[record.connectionStatus]),
       ),
       h("div", { class: "anchor-actions" }, hostButton, removeHost),
@@ -487,7 +494,7 @@ export class AnchorExplorer {
         modelPartLabel(this.page, record.root.model, key));
       list.append(h("li", {},
         h("strong", {}, relation.ifc_rel_class),
-        ` · ${relation.kind}: ${endpoints.join(" ↔ ")}`));
+        ` · ${kindLabel(relation.kind)}: ${endpoints.join(" ↔ ")}`));
     }
     return [h("div", { class: "anchor-relationship-list" },
       h("strong", {}, "Dokumentierte IFC-Beziehungen"),
@@ -592,7 +599,7 @@ export class AnchorExplorer {
         infoRow("Deutscher Bauteilname", rawValue(part.displayName, "inferred")),
         infoRow("IFC-Name", rawValue(part.name)),
         infoRow("IFC-Klasse", rawValue(part.ifcClass)),
-        infoRow("GlobalId", rawValue(part.globalId)),
+        infoRow("IFC-ID", rawValue(part.globalId)),
         infoRow("IFC-Modell", rawValue(part.modelFile))),
       h("h4", {}, "Material"),
       h("dl", { class: "anchor-metadata" }, ...materialRows),
@@ -682,14 +689,14 @@ export class AnchorExplorer {
   private setHost(record: AnchorRecord): void {
     const selected = this.page.selection.selectedParts();
     if (selected.length !== 1 || !selected[0].part) {
-      toast("Wähle genau ein Host-Bauteil aus.", true);
+      toast("Wähle genau ein Trägerbauteil aus.", true);
       return;
     }
     const item = selected[0];
     const part = item.part;
     if (!part) return;
     if ([record.root, ...record.components].some((ref) => ref.model === item.model && ref.key === item.key)) {
-      toast("Der Anker oder eine seiner Komponenten kann nicht zugleich Host sein.", true);
+      toast("Der Anker oder eine seiner Komponenten kann nicht zugleich Trägerbauteil sein.", true);
       return;
     }
     const ref = this.reference(item.model, item.key, part.globalId);
@@ -703,7 +710,7 @@ export class AnchorExplorer {
       connectionEvidence: `Von uns zugeordnet: ${part.displayName}`,
       updatedAt: new Date().toISOString(),
     }));
-    toast(`${part.displayName} ist jetzt das Host-Bauteil.`);
+    toast(`${part.displayName} ist jetzt das Trägerbauteil.`);
   }
 
   private reference(model: string, key: string, globalId: string): IfcReference | null {
@@ -740,16 +747,16 @@ export class AnchorExplorer {
         return !!componentBounds && !!hostBounds && overlap(componentBounds, hostBounds);
       });
       if (!intersections.length) {
-        toast("Keine AABB-Überschneidung festgestellt. Das schließt Kontakt nicht aus; der Status bleibt unverändert.", true);
+        toast("Keine Überschneidung der Hüllboxen festgestellt. Das schließt Kontakt nicht aus; der Status bleibt unverändert.", true);
         return;
       }
       this.updateRecord(record.anchorId, (current) => ({
         ...current,
         connectionStatus: "geometric_candidate",
-        connectionEvidence: `AABB-Überschneidung: ${intersections.map((component) => component.globalId).join(", ")} · Host ${record.host!.globalId}`,
+        connectionEvidence: `Überschneidung der Hüllboxen: ${intersections.map((component) => component.globalId).join(", ")} · Trägerbauteil ${record.host!.globalId}`,
         updatedAt: new Date().toISOString(),
       }));
-      toast("AABB-Überschneidung als geometrischen Kandidaten gespeichert; keine mechanische Verbindung bestätigt.");
+      toast("Überschneidung der Hüllboxen als geometrischen Kandidaten gespeichert; keine mechanische Verbindung bestätigt.");
     } catch (error) {
       toast(`Geometrie konnte nicht geprüft werden: ${errorMessage(error)}`, true);
     }
@@ -789,7 +796,7 @@ export class AnchorExplorer {
     this.updateRecord(record.anchorId, (current) => ({
       ...current,
       connectionStatus: "ifc_relationship",
-      connectionEvidence: `${relation.ifc_rel_class} (${relation.kind}) verbindet IFC-Elemente ${relation.relating_key} und ${relation.related_key}.`,
+      connectionEvidence: `${relation.ifc_rel_class} (${kindLabel(relation.kind)}) verbindet IFC-Elemente ${relation.relating_key} und ${relation.related_key}.`,
       updatedAt: new Date().toISOString(),
     }));
   }
@@ -898,7 +905,7 @@ class AnchorDetailViewer {
       this.modeValue = this.mode.value as DetailMode;
       this.applyDisplay();
     };
-    this.hostToggle = h("input", { type: "checkbox", "aria-label": "Host anzeigen" }) as HTMLInputElement;
+    this.hostToggle = h("input", { type: "checkbox", "aria-label": "Trägerbauteil anzeigen" }) as HTMLInputElement;
     this.hostToggle.onchange = () => {
       this.showHost = this.hostToggle.checked;
       this.applyDisplay();
@@ -909,7 +916,7 @@ class AnchorDetailViewer {
     reset.onclick = () => this.reset();
     const controls = h("div", { class: "anchor-detail-controls" },
       this.mode,
-      h("label", { class: "anchor-detail-host" }, this.hostToggle, "Host-Bauteil"),
+      h("label", { class: "anchor-detail-host" }, this.hostToggle, "Trägerbauteil"),
       frame,
       reset,
     );
@@ -1009,7 +1016,7 @@ class AnchorDetailViewer {
     const refs = [record.root, ...record.components, ...(record.host && !this.isStale(record.host) ? [record.host] : [])];
     const stale = [record.root, ...record.components].find((ref) => this.isStale(ref));
     if (stale) {
-      this.message.textContent = `Das IFC-Modell ${stale.model} wurde geändert. Prüfe die GlobalId-Zuordnung erneut, bevor du diese Geometrie verwendest.`;
+      this.message.textContent = `Das IFC-Modell ${stale.model} wurde geändert. Prüfe die IFC-ID-Zuordnung erneut, bevor du diese Geometrie verwendest.`;
       this.status.textContent = "3D-Ansicht und Prüfungen wegen eines abweichenden IFC-Fingerabdrucks gesperrt.";
       return;
     }

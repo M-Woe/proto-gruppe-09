@@ -343,27 +343,39 @@ export class PartsPanel {
       return;
     }
 
-    // Die Zeilen kommen stückweise dazu, damit auch ein sehr großes Modell flüssig bleibt.
-    let shown = 0;
-    let observer: IntersectionObserver | null = null;
-    const appendChunk = (): void => {
-      observer?.disconnect();
-      const end = Math.min(shown + CHUNK, rows.length);
-      const frag = document.createDocumentFragment();
-      for (; shown < end; shown++) frag.append(this.row(rows[shown], cols));
-      tbody.append(frag);
-      if (shown < rows.length) {
-        const more = h("tr", { class: "parts-more" },
-          h("td", { colspan: cols.length, title: `${rows.length - shown} weitere Zeilen` }, `${rows.length - shown} weitere …`));
-        tbody.append(more);
-        observer = new IntersectionObserver((entries) => {
-          if (!entries.some((e) => e.isIntersecting)) return;
-          appendChunk();
-        }, { root: this.bodyEl, rootMargin: "160px" });
-        observer.observe(more);
-      }
-    };
-    appendChunk();
+    // Ordner nach Bauteiltyp (z. B. „Außenwand"): zugeklappt eine Zeile mit der Gesamtzahl, aufgeklappt die
+    // verschiedenen Varianten mit ihrer Anzahl. Ein Ordner mit ausgewähltem Bauteil öffnet sich von selbst.
+    const folders = new Map<string, PartGroup[]>();
+    for (const g of rows) {
+      const name = g.parts[0].type;
+      const list2 = folders.get(name) ?? [];
+      list2.push(g);
+      folders.set(name, list2);
+    }
+    const searching = !!this.filters.search;
+    const frag = document.createDocumentFragment();
+    for (const [name, variants] of folders) {
+      const key = `folder:${name}`;
+      const total = variants.reduce((sum, g) => sum + g.parts.length, 0);
+      const open = searching || this.openGroups.has(key);
+      const head2 = h("tr", { class: `parts-folder${open ? " open" : ""}`, title: open ? "Zuklappen" : "Aufklappen" });
+      const nameCell = h("td", { colspan: cols.length - 1 },
+        h("span", { class: "parts-folder-arrow" }, "▸"),
+        h("strong", {}, name),
+        h("span", { class: "muted" }, variants.length > 1 ? ` · ${variants.length} Varianten` : ""));
+      head2.append(nameCell, h("td", { class: "num" }, String(total)));
+      head2.onclick = () => {
+        if (open) this.openGroups.delete(key);
+        else this.openGroups.add(key);
+        this.render();
+      };
+      frag.append(head2);
+      if (open) for (const g of variants) frag.append(this.row(g, cols));
+    }
+    tbody.append(frag);
+    const all = this.parts.parts.length;
+    caption.querySelector("span")!.textContent =
+      `${list.length}${list.length !== all ? ` von ${all}` : ""} Bauteile in ${folders.size} Ordnern`;
     this.bodyEl.replaceChildren(caption, table);
   }
 
@@ -688,6 +700,11 @@ export class PartsPanel {
   /** Setzt die Auswahl (von der Seite aus) und markiert die Zeilen. */
   setSelection(ids: string[]): void {
     this.selected = new Set(ids);
+    // Die Ordner der gewählten Bauteile gehen auf, damit die Auswahl in der Tabelle zu sehen ist.
+    for (const id of ids) {
+      const part = this.parts.get(id);
+      if (part) this.openGroups.add(`folder:${part.type}`);
+    }
     this.render();
     this.bodyEl.querySelector<HTMLElement>(".selected[data-part]")?.scrollIntoView({ block: "nearest" });
   }

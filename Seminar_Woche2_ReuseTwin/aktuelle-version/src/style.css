@@ -848,3 +848,9 @@ body.shell.studio { grid-template-columns: minmax(0, 1fr); grid-template-areas: 
 .parts-group > summary::-webkit-details-marker { display: none; }
 .parts-group > summary::before { content: "▸"; color: var(--muted); font-size: 10px; transition: transform .15s; flex: none; }
 .parts-group[open] > summary::before { transform: rotate(90deg); }
+/* Ordner in der Bauteiltabelle */
+.parts-table tr.parts-folder td { background: var(--chip); font-size: 12px; border-bottom: 1px solid var(--line); }
+.parts-table tr.parts-folder:hover td { background: var(--on-bg); }
+.parts-folder-arrow { display: inline-block; width: 14px; color: var(--muted); font-size: 10px; transition: transform .15s; }
+.parts-table tr.parts-folder.open .parts-folder-arrow { transform: rotate(90deg); }
+.parts-table tr:not(.parts-folder) td:first-child { padding-left: 21px; }

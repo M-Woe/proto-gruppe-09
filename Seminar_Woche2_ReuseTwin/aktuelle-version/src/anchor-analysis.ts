@@ -50,10 +50,10 @@ interface LocalFrame {
 }
 
 const layerDefinitions: [Layer, string, string][] = [
-  ["limitations", "Einschränkungen", "AABB-Überschneidungen und Berührungskandidaten; keine exakte Oberflächen- oder Verbindungsprüfung."],
+  ["limitations", "Einschränkungen", "Überschneidungen der Hüllboxen und Berührungen; keine exakte Oberflächen- oder Verbindungsprüfung."],
   ["degrees", "Bewegungsfreiheitsgrade", "Kann sich der Anker um seine eigene Länge verschieben, ohne an ein Nachbarteil zu stoßen? Nur Boxen, keine Mechanik."],
   ["connections", "Anschlüsse", "Zeigt manuell zugeordnete IFC-Elemente und dokumentierte IFC-Verbindungen, ohne sie gleichzusetzen."],
-  ["directions", "Demontagerichtungen", "Prüft lineare AABB-Sweeps bis außerhalb der geladenen Geometrie; keine sichere Demontagebewertung."],
+  ["directions", "Demontagerichtungen", "Prüft lineare Verschiebewege bis außerhalb der geladenen Geometrie; keine sichere Demontagebewertung."],
 ];
 
 const degreeLabels: AxisName[] = ["Tx", "Ty", "Tz"];
@@ -86,6 +86,15 @@ function intersects(a: Bounds, b: Bounds, tolerance: number): boolean {
   return a.min[0] <= b.max[0] + tolerance && a.max[0] >= b.min[0] - tolerance
     && a.min[1] <= b.max[1] + tolerance && a.max[1] >= b.min[1] - tolerance
     && a.min[2] <= b.max[2] + tolerance && a.max[2] >= b.min[2] - tolerance;
+}
+
+/** IFC-Beziehungsarten auf Deutsch. */
+export function kindLabel(kind: string): string {
+  const labels: Record<string, string> = {
+    connects: "verbunden", connects_path: "verbunden (Pfad)", contains: "enthalten in", aggregates: "Teil von",
+    voids: "Öffnung in", fills: "füllt", type: "Typ", material: "Material", property: "Eigenschaft",
+  };
+  return labels[kind] ?? kind;
 }
 
 function encloses(outer: Bounds, inner: Bounds, tolerance: number): boolean {
@@ -528,17 +537,17 @@ export class AnchorAnalysisPanel {
     }
     const list = h("ul", { class: "anchor-analysis-list" },
       ...values.slice(0, 20).map((pair) => h("li", {},
-        h("strong", {}, pair.kind === "overlap" ? "AABB-Überschneidung" : "AABB-Berührungskandidat"),
+        h("strong", {}, pair.kind === "overlap" ? "Überschneidung der Hüllboxen" : "Berührung"),
         ` · ${pair.first.name} (${pair.first.ref.model} · ${pair.first.ref.globalId}) ↔ ${pair.second.name} (${pair.second.ref.model} · ${pair.second.ref.globalId})`)));
     if (values.length > 20) list.append(h("li", {}, `Weitere ${values.length - 20} Paar(e) nicht einzeln aufgeführt.`));
     const details = values.length
       ? list
-      : h("p", {}, "Keine AABB-Überschneidung oder -Berührungskandidaten zwischen Ankergruppe und geprüfter Geometrie gefunden.");
+      : h("p", {}, "Keine Überschneidung oder Berührung der Hüllboxen zwischen Ankergruppe und geprüfter Geometrie gefunden.");
     return this.resultSection("Einschränkungen", "Geometrisch berechnet",
-      `${overlaps.length} AABB-Überschneidung(en), ${touches.length} AABB-Berührungskandidat(en). Toleranz: ${tolerance.toLocaleString("de-DE", { maximumFractionDigits: 3 })} m.`,
+      `${overlaps.length} Überschneidung(en) der Hüllboxen, ${touches.length} Berührung(en). Toleranz: ${tolerance.toLocaleString("de-DE", { maximumFractionDigits: 3 })} m.`,
       details,
       h("p", { class: "anchor-analysis-note" },
-        `Geprüfte Modelle: ${scene.modelLabels.join(", ") || "keine"}. AABB-Boxen sind Näherungen; sie belegen weder Kontaktflächen noch mechanische Verbindungen. ${scene.missingBounds ? `${scene.missingBounds} Geometrieelement(e) ohne Bounding-Box blieben unberücksichtigt.` : ""}`));
+        `Geprüfte Modelle: ${scene.modelLabels.join(", ") || "keine"}. Hüllboxen sind Näherungen; sie belegen weder Kontaktflächen noch mechanische Verbindungen. ${scene.missingBounds ? `${scene.missingBounds} Geometrieelement(e) ohne Bounding-Box blieben unberücksichtigt.` : ""}`));
   }
 
   private renderDegrees(
@@ -638,7 +647,7 @@ export class AnchorAnalysisPanel {
         `Funktion (manuell): ${ref.role || "Nicht festgelegt"} · Material (IFC): ${material} · ${dimensions}`,
         h("br"),
         centre
-          ? `AABB-Mittelpunkt (berechnet, Viewer m): ${this.coordinates(centre)}`
+          ? `Mittelpunkt der Hüllbox (berechnet, Viewer m): ${this.coordinates(centre)}`
           : "Position: Nicht vorhanden",
     );
     });
@@ -649,7 +658,7 @@ export class AnchorAnalysisPanel {
         ? scene.byId.get(partId(model, relationship.related_key)) : undefined;
       return h("li", {},
         h("strong", {}, relationship.ifc_rel_class),
-        ` · ${relationship.kind} · ${first ? `${first.name} (${first.ref.globalId})` : relationship.relating_key ?? "?"} ↔ ${second ? `${second.name} (${second.ref.globalId})` : relationship.related_key ?? "?"} · Modell ${model} · IFC-Daten`);
+        ` · ${kindLabel(relationship.kind)} · ${first ? `${first.name} (${first.ref.globalId})` : relationship.relating_key ?? "?"} ↔ ${second ? `${second.name} (${second.ref.globalId})` : relationship.related_key ?? "?"} · Modell ${model} · IFC-Daten`);
     });
     const participants = new Map<string, SceneElement>();
     for (const { model, relationship } of relationships) {
@@ -670,7 +679,7 @@ export class AnchorAnalysisPanel {
           ? `L ${this.measure(part.length)} · B ${this.measure(part.width)} · H ${this.measure(part.height)}`
           : "Nicht vorhanden"}`,
         h("br"),
-        `AABB-Mittelpunkt (berechnet, Viewer m): ${this.coordinates(centre)}`);
+        `Mittelpunkt der Hüllbox (berechnet, Viewer m): ${this.coordinates(centre)}`);
     });
     const details: HTMLElement[] = [];
     if (componentItems.length) {
@@ -681,12 +690,12 @@ export class AnchorAnalysisPanel {
     }
     if (record.host) {
       const hostPart = this.page.parts.get(id(record.host));
-      details.push(h("p", {}, `Host manuell zugeordnet: ${hostPart?.displayName || hostPart?.name || record.host.globalId} · ${record.host.model}. Die Zuordnung ist kein mechanischer Nachweis.`));
+      details.push(h("p", {}, `Trägerbauteil von uns zugeordnet: ${hostPart?.displayName || hostPart?.name || record.host.globalId} · ${record.host.model}. Die Zuordnung ist kein mechanischer Nachweis.`));
     }
     details.push(h("h5", {}, "Dokumentierte IFC-Beziehungen"));
     details.push(relationships.length
       ? h("ul", { class: "anchor-analysis-list" }, ...relationItems)
-      : h("p", {}, "Keine passende IFC-connects- oder connects_path-Beziehung zu den gespeicherten Elementen gefunden."));
+      : h("p", {}, "Keine passende IFC-Verbindungsbeziehung zu den gespeicherten Elementen gefunden."));
     if (relationships.length) {
       details.push(h("h5", {}, "Geometrisch verfügbare IFC-Beziehungspartner"),
         participantItems.length
@@ -694,9 +703,9 @@ export class AnchorAnalysisPanel {
           : h("p", {}, "Für die Beziehungspartner ist keine gültige Geometrie-Bounding-Box vorhanden."));
     }
     return this.resultSection("Anschlüsse", "IFC-Daten / manuelle Zuordnung",
-      `${record.components.length} manuell zugeordnete Komponente(n), ${relationships.length} passende IFC-connects-Beziehung(en). Eine IFC-Beziehung ist hier keine automatische mechanische Bestätigung.`,
+      `${record.components.length} manuell zugeordnete Komponente(n), ${relationships.length} passende IFC-Verbindungsbeziehung(en). Eine IFC-Beziehung ist hier keine automatische mechanische Bestätigung.`,
       h("div", {}, ...details),
-      h("p", { class: "anchor-analysis-note" }, "Komponenteninformationen stammen aus den importierten IFC-Eigenschaften; AABB-Mittelpunkte sind geometrisch berechnet. Manuelle Rollen und Host-Zuordnungen bleiben als solche gekennzeichnet."));
+      h("p", { class: "anchor-analysis-note" }, "Komponenteninformationen stammen aus den importierten IFC-Eigenschaften; Mittelpunkte der Hüllboxen sind geometrisch berechnet. Manuelle Rollen und Trägerbauteilen bleiben als solche gekennzeichnet."));
   }
 
   private renderDirections(
@@ -716,10 +725,10 @@ export class AnchorAnalysisPanel {
       const blockerNames = direction.blockers.slice(0, 8)
         .map((element) => `${element.name} (${element.ref.model} · ${element.ref.globalId})`);
       const blockersText = direction.blockers.length
-        ? `AABB-Blockierkandidat(en): ${blockerNames.join(", ")}${direction.blockers.length > 8 ? ` und ${direction.blockers.length - 8} weitere` : ""}.`
-        : "Kein AABB-Blockierkandidat bis außerhalb der geprüften Modellhülle.";
+        ? `Mögliche Hindernisse: ${blockerNames.join(", ")}${direction.blockers.length > 8 ? ` und ${direction.blockers.length - 8} weitere` : ""}.`
+        : "Kein mögliches Hindernis bis außerhalb der geprüften Modellhülle.";
       const removalText = direction.removable.length
-        ? `AABB-What-if: Ohne ${direction.removable[0].name} wäre dieser Sweep im Boxentest frei; keine gesicherte Demontagereihenfolge.`
+        ? `Probe: Ohne ${direction.removable[0].name} wäre dieser Verschiebeweg im Boxentest frei; keine gesicherte Demontagereihenfolge.`
         : "";
       return h("li", {},
         h("strong", {}, `${direction.axisName}${sign}`),
@@ -737,24 +746,24 @@ export class AnchorAnalysisPanel {
     }
     const dependencyItems = [...dependencies.values()].map(({ element, directions: axes }) =>
       h("li", {},
-        `${target.name} · ${axes.join(", ")}: Der AABB-Sweep wäre im hypothetischen Ausschlusstest ohne `,
+        `${target.name} · ${axes.join(", ")}: Der Verschiebeweg wäre im hypothetischen Ausschlusstest ohne `,
         h("strong", {}, `${element.name} (${element.ref.model} · ${element.ref.globalId})`),
         " frei. Das ist keine gesicherte Reihenfolge oder reale Demontage."));
     const dependencySummary = h("div", {},
-      h("h5", {}, "Geometrisch ermittelte Abhängigkeiten (AABB-What-if)"),
+      h("h5", {}, "Geometrisch ermittelte Abhängigkeiten (Probe: ein Teil weggedacht)"),
       dependencyItems.length
         ? h("ul", { class: "anchor-analysis-list" }, ...dependencyItems)
-        : h("p", {}, "Kein einzelner AABB-Blockierkandidat wurde gefunden, dessen hypothetischer Ausschluss einen geprüften Weg allein freigibt. Eine Demontagereihenfolge ist nicht bestimmbar."));
+        : h("p", {}, "Kein einzelnes Hindernis wurde gefunden, dessen hypothetischer Ausschluss einen geprüften Weg allein freigibt. Eine Demontagereihenfolge ist nicht bestimmbar."));
     const targetName = target.name;
     return this.resultSection("Mögliche Demontagerichtungen", "Geometrisch berechnet",
-      `Ziel: ${targetName} · ${frame.description}. Der Weg ist ein konservativer AABB-Sweep durch die sichtbaren bzw. der Baugruppe zugeordneten Modelle.`,
+      `Ziel: ${targetName} · ${frame.description}. Geprüft wird ein gerader Verschiebeweg durch die sichtbaren bzw. der Baugruppe zugeordneten Modelle.`,
       h("div", {}, h("ul", { class: "anchor-analysis-list" }, ...rows), dependencySummary),
       h("p", { class: "anchor-analysis-note" },
-        `Ein AABB-freier Weg bedeutet nicht, dass die Bewegung mechanisch möglich, sicher oder tatsächlich demontierbar ist. ${scene.missingBounds ? `${scene.missingBounds} Geometrieelement(e) ohne Bounding-Box blieben unberücksichtigt.` : ""} Die IFC-Beziehungen werden separat unter „Anschlüsse“ angezeigt; sie begründen keine gesicherte Reihenfolge.`));
+        `Ein freier Weg bedeutet nicht, dass die Bewegung mechanisch möglich, sicher oder tatsächlich demontierbar ist. ${scene.missingBounds ? `${scene.missingBounds} Geometrieelement(e) ohne Bounding-Box blieben unberücksichtigt.` : ""} Die IFC-Beziehungen werden separat unter „Anschlüsse“ angezeigt; sie begründen keine gesicherte Reihenfolge.`));
   }
 
   private directionState(result: DirectionResult): string {
-    return result.blockers.length ? "AABB-Blockierkandidat" : "AABB-frei bis zur Modellhülle";
+    return result.blockers.length ? "mögliches Hindernis" : "frei bis zur Modellhülle";
   }
 
   private resultSection(title: string, evidence: string, summary: string, details: Node, note: Node): HTMLElement {
