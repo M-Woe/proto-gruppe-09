@@ -257,7 +257,8 @@ export function sortCatalog(items: CatalogItem[], sort: CatalogSort): CatalogIte
  * nicht in dieselbe Gruppe. Ein Hauptmaterial wird nicht erfunden - der Aufbau steht in der Gruppe.
  */
 function materialOf(part: Part): { key: string; label: string } {
-  if (!part.material) return { key: "ohne", label: "Ohne Material" };
+  if (part.materialAssigned) return { key: `zug:${part.materialAssigned.material}`, label: `${part.materialLabel.label} (zugeordnet)` };
+  if (!part.material) return { key: "ohne", label: "Material nicht vorhanden (IFC)" };
   if (part.layers.length > 1) {
     const key = part.layers.map((l) => `${l.material}|${l.thickness ?? ""}`).join("/");
     const text = part.layers
@@ -395,6 +396,8 @@ export function buildCatalog(parts: Parts, frames: Map<string, Map<string, Eleme
   for (const part of parts.parts) {
     const frame = frames.get(part.model)?.get(part.key);
     if (!frame) continue; // kein Bauteil im 3D (ohne Geometrie)
+    // Oeffnungen sind Aussparungen (Luft), keine Bauteile: sie gehoeren nicht ins Bauteillager.
+    if (part.ifcClass === "IfcOpeningElement") continue;
     const half: [number, number, number] = [
       (frame.max[0] - frame.min[0]) / 2,
       (frame.max[1] - frame.min[1]) / 2,
@@ -427,146 +430,168 @@ export interface CatalogLabel {
   at: [number, number, number];
 }
 
+/** Eine Gruppe im Katalog (z. B. eine Materialgruppe in einem Bereich): ihre Bauteile in Lagerreihenfolge. */
+export interface CatalogGroup {
+  key: string;
+  label: string;
+  items: CatalogItem[];
+}
+
+/** Ein Bereich im Katalog (z. B. eine Kategorie) mit seinen Gruppen. */
+export interface CatalogSection {
+  key: string;
+  label: string;
+  groups: CatalogGroup[];
+}
+
+/** Die Groessenklassen fuer die Sortierung nach Groesse (laengste Kante). */
+const SIZE_CLASSES: [number, string][] = [
+  [0.5, "Längste Kante bis 0,5 m"],
+  [1, "Längste Kante 0,5 bis 1 m"],
+  [2, "Längste Kante 1 bis 2 m"],
+  [4, "Längste Kante 2 bis 4 m"],
+  [8, "Längste Kante 4 bis 8 m"],
+  [Infinity, "Längste Kante über 8 m"],
+];
+
+function sizeClass(item: CatalogItem): { key: string; label: string } {
+  const longest = Math.max(...item.dims);
+  const index = SIZE_CLASSES.findIndex(([limit]) => longest <= limit + EXACT_TOLERANCE);
+  return { key: String(index).padStart(2, "0"), label: SIZE_CLASSES[index][1] };
+}
+
 /**
- * Ordnet den Katalog wie ein Bauteillager: erst nach Kategorie, dann nach Material, dann nach
- * Bauteiltyp und Geometrie, dann nach der Groesse. Innerhalb einer Gruppe stehen die Bauteile
- * nebeneinander in einer Reihe; passt eine Gruppe nicht mehr in die Reihe, geht es in die naechste -
- * die dann wieder links im Regal beginnt, damit alle Reihen auf derselben Kante liegen.
+ * Die Ordnung innerhalb einer Gruppe: nach Bauteiltyp und Geometrie (kleine Geometrien zuerst), darin nach
+ * der Groesse. Gleiche Bauteile stehen so unmittelbar nebeneinander. Setzt nebenbei `identical`.
+ */
+function orderGroup(items: CatalogItem[]): CatalogItem[] {
+  const byGeometry = new Map<string, CatalogItem[]>();
+  for (const item of items) {
+    const g = byGeometry.get(item.geometryKey) ?? [];
+    g.push(item);
+    byGeometry.set(item.geometryKey, g);
+  }
+  const geometryKeys = [...byGeometry.keys()].sort((a, b) => {
+    const va = Math.max(...byGeometry.get(a)!.map((i) => i.volume));
+    const vb = Math.max(...byGeometry.get(b)!.map((i) => i.volume));
+    return va - vb || a.localeCompare(b);
+  });
+  const out: CatalogItem[] = [];
+  const sizeOf = (i: CatalogItem): number[] => [...i.dims].sort((a, b) => b - a);
+  for (const geometryKey of geometryKeys) {
+    const g = byGeometry.get(geometryKey)!;
+    // Sortiert wird nach den Massen (der groessten Kante zuerst), nicht nach dem Volumen: so stehen gleiche
+    // Bauteile unmittelbar nebeneinander, auch wenn sie wegen Oeffnungen ein anderes Volumen haben.
+    g.sort((a, b) => {
+      const sa = sizeOf(a), sb = sizeOf(b);
+      for (let i = 0; i < 3; i++) if (Math.abs(sa[i] - sb[i]) > EXACT_TOLERANCE) return sa[i] - sb[i];
+      return a.id.localeCompare(b.id);
+    });
+    const first = g[0];
+    for (const item of g) {
+      item.identical = g.every((o) =>
+        Math.abs(o.dims[0] - first.dims[0]) <= EXACT_TOLERANCE &&
+        Math.abs(o.dims[1] - first.dims[1]) <= EXACT_TOLERANCE &&
+        Math.abs(o.dims[2] - first.dims[2]) <= EXACT_TOLERANCE);
+    }
+    out.push(...g);
+  }
+  return out;
+}
+
+/**
+ * Die gemeinsame Ordnung des Katalogs fuer 2D und 3D: Bereiche, darin Gruppen, darin die Bauteile.
+ *
+ * - Standard: Kategorie → Material → Geometrie → Groesse
+ * - Material: Material → Kategorie → Geometrie → Groesse
+ * - Geschoss: Geschoss → Kategorie und Material
+ * - Groesse:  Groessenklasse → Kategorie und Material
  *
  * Das Ergebnis ist bei gleichen Eingaben immer das gleiche: es wird nichts zufaellig sortiert.
+ */
+export function catalogSections(items: CatalogItem[], sort: CatalogSort = "standard"): CatalogSection[] {
+  const catRank = (c: Category) => String(CATEGORY_ORDER.indexOf(c)).padStart(2, "0");
+  const sectionOf = (item: CatalogItem): { key: string; label: string } => {
+    if (sort === "material") return { key: item.materialLabel, label: item.materialLabel };
+    if (sort === "storey") {
+      const p = item.part;
+      const elevation = p.storeyElevation ?? Number.POSITIVE_INFINITY;
+      return { key: `${elevation.toFixed(3).padStart(12, "0")}|${p.storeyLabel.label}`, label: p.storeyLabel.label };
+    }
+    if (sort === "size") return sizeClass(item);
+    return { key: catRank(item.category), label: CATEGORY_NAMES[item.category] };
+  };
+  const groupOf = (item: CatalogItem): { key: string; label: string } => {
+    if (sort === "material") return { key: catRank(item.category), label: CATEGORY_NAMES[item.category] };
+    if (sort === "storey" || sort === "size") {
+      return {
+        key: `${catRank(item.category)}|${item.materialLabel}|${item.materialKey}`,
+        label: `${CATEGORY_NAMES[item.category]} · ${item.materialLabel}`,
+      };
+    }
+    return { key: `${item.materialLabel}|${item.materialKey}`, label: item.materialLabel };
+  };
+  const sections = new Map<string, { label: string; groups: Map<string, CatalogGroup> }>();
+  for (const item of items) {
+    const sec = sectionOf(item);
+    const section = sections.get(sec.key) ?? { label: sec.label, groups: new Map() };
+    sections.set(sec.key, section);
+    const grp = groupOf(item);
+    const group = section.groups.get(grp.key) ?? { key: grp.key, label: grp.label, items: [] };
+    group.items.push(item);
+    section.groups.set(grp.key, group);
+  }
+  const compare = (a: string, b: string) => a.localeCompare(b, "de");
+  return [...sections.entries()].sort(([a], [b]) => compare(a, b)).map(([key, section]) => ({
+    key,
+    label: section.label,
+    groups: [...section.groups.values()].sort((a, b) => compare(a.key, b.key))
+      .map((g) => ({ ...g, items: orderGroup(g.items) })),
+  }));
+}
+
+/**
+ * Ordnet den Katalog wie ein Bauteillager, nach `catalogSections` (dieselbe Ordnung wie im 2D-Katalog).
+ * Jeder Bereich beginnt in einer neuen Reihe; innerhalb eines Bereichs stehen die Gruppen nebeneinander,
+ * getrennt durch einen groesseren Abstand. Passt ein Bauteil nicht mehr in die Reihe, geht es in die
+ * naechste - die wieder links im Regal beginnt, damit alle Reihen auf derselben Kante liegen.
  *
- * Zurueck kommen die Beschriftungen: eine je Kategorie und eine je Materialgruppe (und noch eine,
- * wenn die Gruppe in der naechsten Reihe weitergeht).
+ * Zurueck kommen die Beschriftungen: eine je Bereich und eine je Gruppe.
  */
 export function layoutCatalog(items: CatalogItem[], sort: CatalogSort = "standard"): CatalogLabel[] {
-  if (sort !== "standard") {
-    const sorted = sortCatalog(items, sort);
-    const labels: CatalogLabel[] = [];
-    const groups = new Map<string, CatalogItem[]>();
-    for (const item of sorted) {
-      const key = sort === "material" ? `m:${item.materialKey}`
-        : sort === "storey" ? `s:${item.part.storeyKey ?? item.part.storeyLabel.label}`
-        : `z:${item.geometryKey}`;
-      const list = groups.get(key) ?? [];
-      list.push(item);
-      groups.set(key, list);
-    }
-    let z = 0;
-    for (const list of groups.values()) {
-      let x = 0;
-      let rowDepth = 0;
-      const label = sort === "material" ? list[0].materialLabel
-        : sort === "storey" ? list[0].part.storeyLabel.label
-        : list[0].geometryLabel;
-      labels.push({ text: label, kind: "category", at: [0, Math.max(...list.map((i) => i.half[1] * 2)) + 1.5, z] });
-      for (const item of list) {
-        const w = item.half[0] * 2;
-        const d = item.half[2] * 2;
-        if (x > 0.001 && x + w > ROW_WIDTH) {
-          z += rowDepth + GAP;
-          rowDepth = 0;
-          x = 0;
-        }
-        item.slot = [x, 0, z];
-        x += w + GAP;
-        rowDepth = Math.max(rowDepth, d + GAP);
-      }
-      z += rowDepth + CATEGORY_GAP;
-    }
-    return labels;
-  }
   // Die Bereichsbeschriftungen kommen zuerst: der Viewer laesst bei Ueberlappung die frueheren stehen.
   const bereiche: CatalogLabel[] = [];
   const labels: CatalogLabel[] = [];
-  const byCategory = new Map<Category, CatalogItem[]>();
-  for (const item of items) {
-    const list = byCategory.get(item.category) ?? [];
-    list.push(item);
-    byCategory.set(item.category, list);
-  }
   let z = 0; // die Tiefe des naechsten Regals
-  for (const category of CATEGORY_ORDER) {
-    const list = byCategory.get(category);
-    if (!list || !list.length) continue;
-    // Nach Material, innerhalb des Materials nach Geometrie, darin nach der Groesse.
-    const byMaterial = new Map<string, CatalogItem[]>();
-    for (const item of list) {
-      const group = byMaterial.get(item.materialKey) ?? [];
-      group.push(item);
-      byMaterial.set(item.materialKey, group);
-    }
-    const materialKeys = [...byMaterial.keys()].sort((a, b) =>
-      (byMaterial.get(a)![0].materialLabel.localeCompare(byMaterial.get(b)![0].materialLabel, "de") || a.localeCompare(b)));
-    const categoryZ = z;
-    let x = 0; // die Position in der Reihe
-    let rowZ = z; // die Tiefe der aktuellen Reihe
-    let rowDepth = 0; // die groesste Tiefe in der aktuellen Reihe
-    let groupStart = true; // steht der naechste Platz am Anfang einer Gruppe?
-    for (const materialKey of materialKeys) {
-      const group = byMaterial.get(materialKey)!;
-      const byGeometry = new Map<string, CatalogItem[]>();
-      for (const item of group) {
-        const g = byGeometry.get(item.geometryKey) ?? [];
-        g.push(item);
-        byGeometry.set(item.geometryKey, g);
-      }
-      const geometryKeys = [...byGeometry.keys()].sort((a, b) => {
-        const ga = byGeometry.get(a)!, gb = byGeometry.get(b)!;
-        const va = Math.max(...ga.map((i) => i.volume));
-        const vb = Math.max(...gb.map((i) => i.volume));
-        return va - vb || a.localeCompare(b);
-      });
-      for (const geometryKey of geometryKeys) {
-        const g = byGeometry.get(geometryKey)!;
-        // Nach der Groesse: erst die kleinen, dann die grossen. Sortiert wird nach den Massen (der
-        // groessten Kante zuerst), nicht nach dem Volumen: so stehen gleiche Bauteile unmittelbar
-        // nebeneinander, auch wenn sie wegen Oeffnungen ein anderes Volumen haben.
-        const sizeOf = (i: CatalogItem): number[] => [...i.dims].sort((a, b) => b - a);
-        g.sort((a, b) => {
-          const sa = sizeOf(a), sb = sizeOf(b);
-          for (let i = 0; i < 3; i++) if (Math.abs(sa[i] - sb[i]) > EXACT_TOLERANCE) return sa[i] - sb[i];
-          // Gleiche Masse: die Reihenfolge entscheidet die Id.
-          return a.id.localeCompare(b.id);
-        });
-        // Sind die Bauteile dieser Gruppe nachweislich gleich gross?
-        const first = g[0];
-        for (const item of g) {
-          item.identical = g.every((o) =>
-            Math.abs(o.dims[0] - first.dims[0]) <= EXACT_TOLERANCE &&
-            Math.abs(o.dims[1] - first.dims[1]) <= EXACT_TOLERANCE &&
-            Math.abs(o.dims[2] - first.dims[2]) <= EXACT_TOLERANCE);
+  for (const section of catalogSections(items, sort)) {
+    const all = section.groups.flatMap((g) => g.items);
+    if (!all.length) continue;
+    const sectionZ = z;
+    let x = 0;
+    let rowZ = z;
+    let rowDepth = 0;
+    for (const group of section.groups) {
+      let groupStart = true;
+      for (const item of group.items) {
+        const w = item.half[0] * 2;
+        const d = item.half[2] * 2;
+        if (x > 0.001 && x + w > ROW_WIDTH) {
+          rowZ += rowDepth + GAP;
+          rowDepth = 0;
+          x = 0;
         }
-        for (const item of g) {
-          const w = item.half[0] * 2;
-          const d = item.half[2] * 2;
-          if (x > 0.001 && x + w > ROW_WIDTH) {
-            // Die Reihe ist voll: die naechste Reihe beginnt wieder links im Regal.
-            rowZ += rowDepth + GAP;
-            rowDepth = 0;
-            x = 0;
-          }
-          item.slot = [x, 0, rowZ];
-          if (groupStart) {
-            // Die erste Materialgruppe der Reihe bekommt ihre Beschriftung ueber dem ersten Bauteil.
-            labels.push({
-              text: group[0].materialLabel, kind: "material",
-              at: [x, item.half[1] * 2 + 1.2, rowZ],
-            });
-            groupStart = false;
-          }
-          x += w + GAP;
-          rowDepth = Math.max(rowDepth, d + GAP);
+        item.slot = [x, 0, rowZ];
+        if (groupStart) {
+          labels.push({ text: group.label, kind: "material", at: [x, item.half[1] * 2 + 1.2, rowZ] });
+          groupStart = false;
         }
+        x += w + GAP;
+        rowDepth = Math.max(rowDepth, d + GAP);
       }
-      // Die Materialgruppe ist zu Ende: die naechste beginnt mit einem groesseren Abstand und
-      // bekommt ihre eigene Beschriftung.
       x += GROUP_GAP - GAP;
-      groupStart = true;
     }
-    // Die Beschriftung des Bereichs: ueber dem hoechsten Bauteil des Bereichs.
-    const top = Math.max(...list.map((i) => i.half[1] * 2));
-    bereiche.push({ text: CATEGORY_NAMES[category], kind: "category", at: [0, top + 2.2, categoryZ] });
-    // Der Bereich ist zu Ende: der naechste beginnt in einer neuen Reihe darunter.
+    const top = Math.max(...all.map((i) => i.half[1] * 2));
+    bereiche.push({ text: section.label, kind: "category", at: [0, top + 2.2, sectionZ] });
     z = rowZ + rowDepth + CATEGORY_GAP;
   }
   return [...bereiche, ...labels];

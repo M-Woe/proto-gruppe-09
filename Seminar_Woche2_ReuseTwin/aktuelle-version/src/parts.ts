@@ -11,13 +11,14 @@
 // Ein Element ist über Modell und IFC-Key eindeutig identifiziert (Modell + NUL + Key) – der Key
 // allein ist über Modelle hinweg nicht eindeutig, zwei Dateien hier teilen sich GlobalIds.
 import type { IngestResult, SourceElement } from "./api";
+import { assignedMaterial, type MaterialAssignment } from "./material-assignments";
 import {
   asBool, hasForeignTerm, materialLabel, modelCode, naming, storeyLabel,
   type MaterialFacts, type MaterialLabel, type Naming, type StoreyLabel,
 } from "./de";
 
 /** Wie ein Wert belegt ist – dieselben Klassen, die die App in ihrer Legende zeigt. */
-export type Evidence = "source" | "computed" | "unknown";
+export type Evidence = "source" | "computed" | "inferred" | "unknown";
 
 export interface Value {
   /** Der Wert selbst, oder null, wenn die IFC ihn nicht hat. */
@@ -81,8 +82,10 @@ export interface Part {
   storeyElevation: number | null;
   /** Das zugewiesene Material (ursprünglicher Name), null wenn keines da ist. */
   material: string | null;
-  /** Der deutsche Materialname. */
+  /** Der deutsche Materialname (oder unser zugeordnetes Material, siehe materialAssigned). */
   materialLabel: MaterialLabel;
+  /** Unsere eigene Zuordnung, wenn die IFC-Datei kein Material nennt (src/material-assignments.ts). */
+  materialAssigned: MaterialAssignment | null;
   /** Die Schichten des Materials mit ihrer Dicke in Metern. */
   layers: Layer[];
   /** Die Gesamtdicke des Schichtaufbaus in Metern. */
@@ -286,6 +289,7 @@ function toPart(
     return typeof v === "string" && v.trim() ? v.trim() : null;
   })();
   const typeName = el.type_key ? types.get(el.type_key)?.name ?? null : null;
+  const assigned = mat.material ? null : assignedMaterial(el.object_type ?? null, reference);
   return {
     id: partId(label, el.key),
     model: label,
@@ -309,7 +313,10 @@ function toPart(
     building,
     storeyElevation: elevation,
     material: mat.material,
-    materialLabel: mat.label,
+    materialLabel: assigned
+      ? { label: assigned.material, raw: "", translated: false, word: assigned.material }
+      : mat.label,
+    materialAssigned: assigned,
     layers: mat.layers,
     thickness: mat.thickness,
     ...dims,

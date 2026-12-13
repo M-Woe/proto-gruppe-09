@@ -69,9 +69,10 @@ const COL_GEOMETRY: Column[] = [
 /** Der Punkt, der zeigt, woher ein Wert kommt. */
 function evDot(v: Value, show = true): HTMLElement | null {
   if (!show) return null;
-  const cls = v.evidence === "source" ? "ev-source" : v.evidence === "computed" ? "ev-computed" : "ev-unknown";
+  const cls = `ev-${v.evidence}`;
   const title = v.evidence === "source" ? "aus der IFC-Datei gelesen"
-    : v.evidence === "computed" ? "vom Core aus der Geometrie berechnet" : "in der IFC-Datei nicht vorhanden";
+    : v.evidence === "computed" ? "vom Core aus der Geometrie berechnet"
+    : v.evidence === "inferred" ? "von uns zugeordnet – nicht aus der IFC-Datei" : "in der IFC-Datei nicht vorhanden";
   return h("i", { class: `evd ${cls}`, title, "aria-label": title });
 }
 
@@ -415,15 +416,15 @@ export class PartsPanel {
     let withoutVolume = 0;
     let withoutHasVolume = false;
     for (const p of list) {
-      if (!p.material) {
+      if (!p.material && !p.materialAssigned) {
         without++;
         if (typeof p.volume.value === "number") { withoutVolume += p.volume.value; withoutHasVolume = true; }
         continue;
       }
-      const key = p.materialLabel.raw;
+      const key = p.materialAssigned ? `zug:${p.materialAssigned.material}` : p.materialLabel.raw;
       let m = mats.get(key);
       if (!m) {
-        m = { label: p.materialLabel.label, raw: key, count: 0, volume: 0, hasVolume: false, layers: new Map() };
+        m = { label: p.materialAssigned ? `${p.materialLabel.label} (zugeordnet)` : p.materialLabel.label, raw: key, count: 0, volume: 0, hasVolume: false, layers: new Map() };
         mats.set(key, m);
       }
       m.count++;
@@ -574,7 +575,8 @@ export class PartsPanel {
 
     // 3. Material
     const matRows: [string, string, Evidence][] = [
-      ["Material", p.materialLabel.label, p.material ? "source" : "unknown"],
+      ["Material", p.materialAssigned ? `${p.materialLabel.label} (von uns zugeordnet)` : p.materialLabel.label,
+        p.material ? "source" : p.materialAssigned ? "inferred" : "unknown"],
       ["Original", p.material ?? MISSING, p.material ? "source" : "unknown"],
       ["Schichten", p.layers.length ? String(p.layers.length) : MISSING, p.layers.length ? "source" : "unknown"],
       ["Gesamtdicke", fmtThickness(p.thickness), p.thickness !== null ? "source" : "unknown"],

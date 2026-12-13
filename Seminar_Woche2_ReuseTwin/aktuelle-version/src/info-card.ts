@@ -14,7 +14,7 @@ import {
 import type { Part, Parts } from "./parts";
 
 /** Eine Zeile der Infokarte: Bezeichnung, Wert und Belegklasse. */
-type Row = [string, string, "source" | "computed" | "unknown"];
+type Row = [string, string, "source" | "computed" | "inferred" | "unknown"];
 
 export class InfoCard {
   private readonly root: HTMLElement;
@@ -90,11 +90,10 @@ export class InfoCard {
     const rows: [string, Row[]][] = [
       ["Bauteil", [
         ["Typ", p.type, "source"],
-        ["IFC-Klasse", p.ifcClass, "source"],
-        ["IFC-Modell", `${p.modelCode} – ${p.modelFile}`, "source"],
       ]],
       ["Material", [
-        ["Material", p.materialLabel.label, p.material ? "source" : "unknown"],
+        ["Material", p.materialAssigned ? `${p.materialLabel.label} (von uns zugeordnet)` : p.materialLabel.label,
+          p.material ? "source" : p.materialAssigned ? "inferred" : "unknown"],
         ["Schichten", p.layers.length ? p.layers.map((l) => l.label).join(", ") : MISSING,
           p.layers.length ? "source" : "unknown"],
         ["Gesamtdicke", fmtThickness(p.thickness), p.thickness !== null ? "source" : "unknown"],
@@ -128,6 +127,8 @@ export class InfoCard {
     out.push(this.section("Identifikation", [
       ["Ursprünglicher Name", p.name || MISSING, "source"],
       ["GlobalId", p.globalId, "source"],
+      ["IFC-Klasse", p.ifcClass, "source"],
+      ["IFC-Modell", `${p.modelCode} – ${p.modelFile}`, "source"],
       ["ObjectType", p.objectType ?? MISSING, "source"],
       ["PredefinedType", p.predefinedType ?? MISSING, "source"],
       ["Bauteiltyp", p.type, "source"],
@@ -136,7 +137,8 @@ export class InfoCard {
 
     // Material: der ganze Schichtaufbau mit den Dicken.
     const mat: Row[] = [
-      ["Material", p.materialLabel.label, p.material ? "source" : "unknown"],
+      ["Material", p.materialAssigned ? `${p.materialLabel.label} (von uns zugeordnet)` : p.materialLabel.label,
+          p.material ? "source" : p.materialAssigned ? "inferred" : "unknown"],
       ["Original", p.material ?? MISSING, p.material ? "source" : "unknown"],
       ["Gesamtdicke", fmtThickness(p.thickness), p.thickness !== null ? "source" : "unknown"],
     ];
@@ -224,9 +226,10 @@ export class InfoCard {
     const dl = h("dl", { class: "info-list-defs" });
     for (const [k, v, evidence] of rows) {
       const dot = h("i", {
-        class: `evd ${evidence === "source" ? "ev-source" : evidence === "computed" ? "ev-computed" : "ev-unknown"}`,
+        class: `evd ev-${evidence}`,
         title: evidence === "source" ? "aus der IFC-Datei gelesen"
-          : evidence === "computed" ? "vom Core berechnet" : "in der IFC-Datei nicht vorhanden",
+          : evidence === "computed" ? "vom Core berechnet"
+          : evidence === "inferred" ? "von uns zugeordnet – nicht aus der IFC-Datei" : "in der IFC-Datei nicht vorhanden",
       });
       dl.append(h("dt", {}, k), h("dd", {}, v, v ? dot : ""));
     }
