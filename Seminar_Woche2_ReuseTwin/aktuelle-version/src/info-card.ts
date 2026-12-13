@@ -16,7 +16,12 @@ import type { Part, Parts } from "./parts";
 /** Eine Zeile der Infokarte: Bezeichnung, Wert und Belegklasse. */
 type Row = [string, string, "source" | "computed" | "inferred" | "unknown"];
 
+/** Diese Abschnitte sind von Anfang an offen; die anderen klappt man bei Bedarf auf. */
+const OPEN_SECTIONS = new Set(["Bauteil", "Geometrie", "Übersicht", "Ausgewählte Bauteile"]);
+
 export class InfoCard {
+  /** Was die Leserin aufgeklappt hat, bleibt beim naechsten Bauteil offen. */
+  private readonly openSections = new Set<string>();
   private readonly root: HTMLElement;
   private readonly head: HTMLElement;
   private readonly body: HTMLElement;
@@ -221,10 +226,15 @@ export class InfoCard {
     }
   }
 
-  /** Ein Abschnitt der Karte. */
+  /**
+   * Ein Abschnitt der Karte, ein- und ausklappbar. Zeilen ohne Wert („Nicht vorhanden“) stehen nicht einzeln
+   * da, sondern in einer kurzen Sammelzeile am Ende – so bleibt die Karte kurz.
+   */
   private section(title: string, rows: Row[]): HTMLElement {
     const dl = h("dl", { class: "info-list-defs" });
+    const missing: string[] = [];
     for (const [k, v, evidence] of rows) {
+      if (v === MISSING) { missing.push(k); continue; }
       const dot = h("i", {
         class: `evd ev-${evidence}`,
         title: evidence === "source" ? "aus der IFC-Datei gelesen"
@@ -233,7 +243,19 @@ export class InfoCard {
       });
       dl.append(h("dt", {}, k), h("dd", {}, v, v ? dot : ""));
     }
-    return h("section", { class: "info-section" }, h("h4", {}, title), dl);
+    const open = OPEN_SECTIONS.has(title) || this.openSections.has(title);
+    const box = h("details", { class: "info-section" }) as HTMLDetailsElement;
+    box.open = open;
+    box.addEventListener("toggle", () => {
+      if (box.open) this.openSections.add(title);
+      else this.openSections.delete(title);
+    });
+    box.append(h("summary", {}, title), dl);
+    if (missing.length) {
+      box.append(h("p", { class: "info-missing", title: "in der IFC-Datei nicht vorhanden" },
+        `Nicht vorhanden: ${missing.join(", ")}`));
+    }
+    return box;
   }
 
   /** Der Knopf zum Schließen der Karte. */

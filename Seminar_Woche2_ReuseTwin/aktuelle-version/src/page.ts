@@ -5,6 +5,7 @@
 import { api, serverUp, type IngestResult, type ModelSummary } from "./api";
 import { arrived, h, toast } from "./dom";
 import { showOffline } from "./offline";
+import { modelCode } from "./de";
 import type { CatalogItem } from "./catalog";
 import { Parts, unitsOf } from "./parts";
 import { Selection, partId } from "./selection";
@@ -171,7 +172,10 @@ export async function openPage(): Promise<Page | null> {
   // The model menu: which model the panels and the API calls talk about. Switching it does not reload the page —
   // all models stay in the 3D view.
   const sel = $<HTMLSelectElement>("model");
-  for (const m of models) sel.append(h("option", { value: m.label }, `${m.file ?? m.label}${m.has_glb ? "" : " (no geometry)"}`));
+  for (const m of models) {
+    sel.append(h("option", { value: m.label, title: m.file ?? m.label },
+      `${modelCode(m.label)} – ${m.file ?? m.label}${m.has_glb ? "" : " (ohne Geometrie)"}`));
+  }
   sel.value = active;
 
   // One switch per model: shown or hidden in the 3D view. Toggling only changes visibility, never loads again.
@@ -222,7 +226,7 @@ export async function openPage(): Promise<Page | null> {
       updateStatus();
     };
     visBox.append(h("label", { class: "model-toggle", title: m.file ?? m.label, "data-model": m.label },
-      box, h("span", {}, m.file ?? m.label)));
+      box, h("span", {}, modelCode(m.label))));
     switches.set(m.label, box);
   }
   updateStatus();

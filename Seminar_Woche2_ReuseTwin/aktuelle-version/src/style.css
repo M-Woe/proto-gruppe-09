@@ -220,7 +220,7 @@ body.shell.inventory #right-top { overflow: hidden; }
 
 /* --- Der Bauteilkatalog: Umschalter und Beschriftungen -------------------------------------------- */
 .explosion-panel.hidden { display: none; }
-.catalog-panel { position: absolute; right: 14px; top: 14px; z-index: 6; width: 252px; max-width: calc(100% - 28px);
+.catalog-panel { position: absolute; right: 14px; top: 14px; z-index: 6; width: 300px; max-width: calc(100% - 28px);
   background: var(--details); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
 .catalog-seg { display: flex; gap: 2px; padding: 3px; }
 .catalog-seg button { flex: 1 1 0; border: none; background: transparent; color: var(--soft); font-size: 11.5px;
@@ -819,3 +819,20 @@ body.shell.studio { grid-template-columns: minmax(0, 1fr); grid-template-areas: 
   #counts { display: none; }
 }
 .catalog-filter-box.has-active summary { color: var(--accent-ink); }
+
+/* Ein- und ausklappbare Abschnitte (Infokarte, Detailansicht der Tabelle, Anker-Explorer) */
+.info-section > summary, .parts-detail-section > summary, .anchor-fold > summary {
+  cursor: pointer; list-style: none; margin: 0 0 4px; font-size: 9.5px; font-weight: 700; letter-spacing: .07em;
+  text-transform: uppercase; color: var(--muted); user-select: none; }
+.info-section > summary::-webkit-details-marker, .parts-detail-section > summary::-webkit-details-marker,
+.anchor-fold > summary::-webkit-details-marker { display: none; }
+.info-section > summary::before, .parts-detail-section > summary::before, .anchor-fold > summary::before {
+  content: "▸"; display: inline-block; width: 1.1em; transition: transform .15s; }
+.info-section[open] > summary::before, .parts-detail-section[open] > summary::before, .anchor-fold[open] > summary::before {
+  transform: rotate(90deg); }
+.info-section:not([open]), .parts-detail-section:not([open]) { padding-bottom: 0; }
+.info-missing { margin: 3px 0 0; font-size: 10px; color: var(--muted); }
+
+/* In der Gebaeudeansicht nur der Umschalter: Sortierung, Filter und 2D/3D gehoeren zum Katalog. */
+.catalog-panel:not(.active) :is(.catalog-view-seg, .catalog-controls, .catalog-summary) { display: none; }
+.catalog-view-seg button { white-space: nowrap; }

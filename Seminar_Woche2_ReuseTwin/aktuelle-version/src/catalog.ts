@@ -200,7 +200,7 @@ export function filterCatalog(items: CatalogItem[], filters: CatalogFilters): Ca
     const p = item.part;
     if (filters.model && p.model !== filters.model) return false;
     if (filters.category && item.category !== filters.category) return false;
-    if (filters.material && p.materialLabel.label !== filters.material) return false;
+    if (filters.material && item.materialLabel !== filters.material) return false;
     if (filters.storey && p.storeyLabel.label !== filters.storey) return false;
     if (filters.type && p.type !== filters.type) return false;
     if (filters.loadBearing !== "all") {

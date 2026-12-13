@@ -617,14 +617,20 @@ export class PartsPanel {
     this.bodyEl.replaceChildren(this.caption("Eigenschaften des gewählten Bauteils", this.unitsNote()), wrap);
   }
 
-  /** Ein Abschnitt der Detailansicht. */
+  /** Ein Abschnitt der Detailansicht, ein- und ausklappbar; fehlende Werte nur als kurze Sammelzeile. */
   private section(title: string, rows: [string, string, Evidence][]): HTMLElement {
     const dl = h("dl", { class: "facts" });
+    const missing: string[] = [];
     for (const [k, v, evidence] of rows) {
+      if (v === MISSING) { missing.push(k); continue; }
       const dot = evDot({ value: v, evidence }, true);
       dl.append(h("dt", {}, k), h("dd", {}, v, dot ?? ""));
     }
-    return h("section", { class: "parts-detail-section" }, h("h4", {}, title), dl);
+    const box = h("details", { class: "parts-detail-section" }) as HTMLDetailsElement;
+    box.open = title === "Identifikation" || title === "Geometrie" || title === "Material";
+    box.append(h("summary", {}, title), dl);
+    if (missing.length) box.append(h("p", { class: "info-missing" }, `Nicht vorhanden: ${missing.join(", ")}`));
+    return box;
   }
 
   /** Ein Bauteil wurde angeklickt: die Seite entscheidet, was das für die Auswahl bedeutet. */

@@ -114,8 +114,8 @@ export class CatalogPanel {
     const view3d = h("button", { type: "button", "data-view": "3d" }, "3D");
     view2d.onclick = () => this.setView("2d");
     view3d.onclick = () => this.setView("3d");
-    const reset = h("button", { type: "button", "data-view-action": "reset" }, "Gesamtansicht");
-    const focus = h("button", { type: "button", "data-view-action": "focus" }, "Bauteil fokussieren");
+    const reset = h("button", { type: "button", "data-view-action": "reset", title: "Den ganzen Katalog zeigen" }, "Gesamt");
+    const focus = h("button", { type: "button", "data-view-action": "focus", title: "Auf das ausgewählte Bauteil zoomen" }, "Fokus");
     reset.onclick = () => this.resetView();
     focus.onclick = () => this.onFocus();
     viewSeg.append(view2d, view3d, reset, focus);
