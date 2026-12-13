@@ -22,13 +22,14 @@ type Relationship = IngestResult["relationships"][number];
 type DetailMode = "assembly" | "selected";
 type Axis = "x" | "y" | "z";
 
-const statusOptions: [ClassificationStatus, string][] = [
-  ["unclassified", "Unclassified"],
-  ["candidate", "Candidate"],
-  ["manually_confirmed", "Manually confirmed"],
-  ["geometrically_detected", "Geometrically detected"],
-  ["ifc_relationship_confirmed", "IFC relationship confirmed"],
-];
+const statusOptions: [ClassificationStatus, string][] = (
+  ["unclassified", "candidate", "manually_confirmed", "geometrically_detected", "ifc_relationship_confirmed"] as ClassificationStatus[]
+).map((status) => [status, classificationLabels[status]]);
+
+/** Woran ein Anker automatisch erkannt wird: die deutsche Bezeichnung „Anker" (aus dem IFC-Namen, z. B. „anclajes metálicos"). */
+function looksLikeAnchor(part: Part): boolean {
+  return part.type === "Anker";
+}
 function referenceId(ref: IfcReference): string {
   return partId(ref.model, ref.key);
 }
@@ -135,21 +136,20 @@ export class AnchorExplorer {
       this.page.viewer.focus(ids);
     };
     const toolbar = h("div", { class: "anchor-toolbar" }, this.modeButton, focus);
-    this.modeStatus = h("p", { class: "anchor-mode-status", role: "status" },
-      "Aktiviere den Auswahlmodus, um IFC-Elemente im Hauptviewer als Anker zu erfassen.");
+    this.modeStatus = h("p", { class: "anchor-mode-status", role: "status" }, "");
 
     this.createType = h("input", { type: "text", maxlength: "120", placeholder: "Ankertyp (z. B. manuell geprüft)", "aria-label": "Ankertyp" }) as HTMLInputElement;
     this.createRationale = h("textarea", { rows: "2", placeholder: "Quelle und Begründung der Klassifizierung", "aria-label": "Quelle und Begründung" }) as HTMLTextAreaElement;
-    this.createButton = h("button", { type: "button", class: "primary" }, "Auswahl unklassifiziert erfassen") as HTMLButtonElement;
+    this.createButton = h("button", { type: "button", class: "primary" }, "Ausgewähltes Bauteil erfassen") as HTMLButtonElement;
     this.createButton.onclick = () => this.createFromSelection();
-    const createForm = h("div", { class: "anchor-create" },
-      h("strong", {}, "Manuelle Erfassung"),
+    const createForm = h("details", { class: "anchor-create anchor-fold" },
+      h("summary", {}, "Weiteres Bauteil als Anker erfassen"),
       this.createType,
       this.createRationale,
       this.createButton,
     );
     const help = h("p", { class: "anchor-help" },
-      "Es werden keine Elemente automatisch als Anker klassifiziert. Die Metadaten liegen getrennt von den IFC-Dateien im Browserspeicher.");
+      "Anker werden über ihren IFC-Namen erkannt. Eigene Angaben liegen nur im Browser, die IFC-Datei bleibt unverändert.");
 
     this.search = h("input", { type: "search", placeholder: "Name oder GlobalId suchen", "aria-label": "Anker suchen" }) as HTMLInputElement;
     this.modelFilter = h("select", { "aria-label": "Nach IFC-Modell filtern" }) as HTMLSelectElement;
@@ -187,6 +187,7 @@ export class AnchorExplorer {
     } catch (error) {
       this.showError(errorMessage(error));
     }
+    this.detectAnchors();
     this.page.onSelect(() => this.selectionChanged());
     this.page.viewer.onPick(({ key, model, double }) => {
       if (!key || !model) return;
@@ -198,19 +199,88 @@ export class AnchorExplorer {
         if (double) this.page.viewer.focus([{ model, key }]);
       } else if (this.anchorMode) {
         const part = this.page.parts.get(partId(model, key));
-        this.modeStatus.textContent = `Ausgewählt: ${partName(part, { model, key, fingerprint: "", globalId: part?.globalId ?? key })}. Noch kein Ankerdatensatz vorhanden; erfasse das Element ausdrücklich als unklassifiziert.`;
+        this.modeStatus.textContent = `${partName(part, { model, key, fingerprint: "", globalId: part?.globalId ?? key })} ist kein erkannter Anker. Unter „Weiteres Bauteil als Anker erfassen" kannst du es aufnehmen.`;
       }
     });
     this.renderAll();
+  }
+
+  /**
+   * Legt für jedes Bauteil, das laut IFC-Name ein Anker ist, einen Datensatz an (Status „Erkannt").
+   * Bestehende Datensätze bleiben unverändert; die IFC-Datei wird nicht angefasst.
+   */
+  private detectAnchors(): void {
+    if (this.storageError) return;
+    const known = new Set(this.records.flatMap((record) => [record.root, ...record.components].map(referenceId)));
+    const added: AnchorRecord[] = [];
+    for (const part of this.page.parts.parts) {
+      if (!looksLikeAnchor(part) || known.has(part.id)) continue;
+      const fingerprint = this.page.modelFingerprint(part.model);
+      if (!fingerprint) continue;
+      added.push({
+        anchorId: crypto.randomUUID(),
+        root: { model: part.model, fingerprint, key: part.key, globalId: part.globalId },
+        anchorType: part.objectType || part.typeName || part.displayName,
+        components: [],
+        host: null,
+        classificationStatus: "candidate",
+        classificationSource: "IFC-Name",
+        classificationRationale: `Laut IFC-Name ein Anker: „${part.objectType || part.name}"`,
+        connectionStatus: "unknown",
+        connectionEvidence: "",
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    if (added.length) this.commit([...this.records, ...added]);
+  }
+
+  /**
+   * Schlägt ein Host-Bauteil vor: das größte Nachbarteil, dessen Bounding-Box die des Ankers berührt.
+   * Nur geometrisch – der Status heißt deshalb „Berührt sich (geometrisch)".
+   */
+  private suggestHost(record: AnchorRecord): void {
+    if (record.host) return;
+    const bounds = this.page.viewer.elementBounds();
+    const own = bounds.get(record.root.model)?.get(record.root.key);
+    if (!own) return;
+    const anchors = new Set(this.records.map((candidate) => referenceId(candidate.root)));
+    const tolerance = 0.01;
+    let best: { part: Part; volume: number } | null = null;
+    const touching: string[] = [];
+    for (const [model, byKey] of bounds) {
+      for (const [key, box] of byKey) {
+        // Nur im selben Modell (Tragwerk): Möbel oder Ausbau aus dem Architekturmodell sind kein Host.
+        if (model !== record.root.model) continue;
+        const id = partId(model, key);
+        if (anchors.has(id)) continue;
+        const near = own.min.every((value, axis) =>
+          value <= box.max[axis] + tolerance && own.max[axis] >= box.min[axis] - tolerance);
+        if (!near) continue;
+        const part = this.page.parts.get(id);
+        if (!part) continue;
+        touching.push(part.displayName);
+        const volume = (box.max[0] - box.min[0]) * (box.max[1] - box.min[1]) * (box.max[2] - box.min[2]);
+        if (!best || volume > best.volume) best = { part, volume };
+      }
+    }
+    if (!best) return;
+    const host = this.reference(best.part.model, best.part.key, best.part.globalId);
+    if (!host) return;
+    const names = [...new Set(touching)];
+    this.updateRecord(record.anchorId, (current) => current.host ? current : ({
+      ...current,
+      host,
+      connectionStatus: "geometric_candidate",
+      connectionEvidence: `Berührt: ${names.join(", ")}. Vorschlag: das größte davon. Nur geometrisch (Bounding-Boxen).`,
+      updatedAt: new Date().toISOString(),
+    }));
   }
 
   private setAnchorMode(enabled: boolean): void {
     this.anchorMode = enabled;
     this.modeButton.textContent = `Anker-Auswahl: ${enabled ? "an" : "aus"}`;
     this.modeButton.setAttribute("aria-pressed", String(enabled));
-    this.modeStatus.textContent = enabled
-      ? "Klicke im Hauptviewer ein Element. Bestehende Anker werden geöffnet; unbekannte Elemente werden nur nach ausdrücklicher Erfassung gespeichert."
-      : "Aktiviere den Auswahlmodus, um IFC-Elemente im Hauptviewer als Anker zu erfassen.";
+    this.modeStatus.textContent = enabled ? "Klicke im 3D-Modell auf einen Anker." : "";
   }
 
   private currentRecord(): AnchorRecord | undefined {
@@ -231,6 +301,7 @@ export class AnchorExplorer {
 
   private activate(record: AnchorRecord, selectRoot: boolean): void {
     this.activeId = record.anchorId;
+    this.suggestHost(record);
     this.renderAll();
     this.loadRelationships(record);
     void this.openDetail(record);
@@ -300,12 +371,11 @@ export class AnchorExplorer {
         role: "listitem",
       },
       h("strong", {}, record.anchorType || "Anker ohne Typ"),
-      h("span", {}, `${record.root.model} · ${partName(this.part(record.root), record.root)}`),
-      h("small", {}, `${classificationLabels[record.classificationStatus]} · ${record.root.globalId}`)) as HTMLButtonElement;
+      h("small", { title: record.root.globalId }, `${this.part(record.root)?.storeyLabel.short ?? ""} · ${this.part(record.root)?.modelCode ?? record.root.model} · ${classificationLabels[record.classificationStatus]}`)) as HTMLButtonElement;
       button.onclick = () => this.activate(record, true);
       return button;
     }));
-    if (!records.length) this.list.append(h("p", { class: "anchor-empty-list" }, "Keine manuell erfassten Anker entsprechen den Filtern."));
+    if (!records.length) this.list.append(h("p", { class: "anchor-empty-list" }, "Keine Anker gefunden."));
   }
 
   private renderEditor(): void {
@@ -344,7 +414,7 @@ export class AnchorExplorer {
     add.disabled = this.page.selection.selectedParts().length !== 1;
     add.onclick = () => this.addSelectedComponent(record);
     const hostButton = h("button", { type: "button", class: "secondary" },
-      record.host ? "Ausgewähltes Element als Host zuordnen" : "Auswahl als Host zuordnen") as HTMLButtonElement;
+      record.host ? "Auswahl als Host übernehmen" : "Auswahl als Host übernehmen") as HTMLButtonElement;
     hostButton.classList.add("anchor-selection-action");
     hostButton.disabled = this.page.selection.selectedParts().length !== 1;
     hostButton.onclick = () => this.setHost(record);
@@ -364,44 +434,46 @@ export class AnchorExplorer {
     remove.onclick = () => this.removeRecord(record);
 
     const hostText = record.host
-      ? `${record.host.model} · ${modelPartLabel(this.page, record.host.model, record.host.key)} · ${record.host.globalId}`
+      ? modelPartLabel(this.page, record.host.model, record.host.key)
       : "Nicht vorhanden";
     const geometryWarning = record.components.length === 0
-      ? "Keine Einzelkomponenten zugeordnet; das IFC-Ankerelement wird nicht künstlich zerlegt."
-      : `${record.components.length} tatsächlich vorhandene IFC-Komponente(n) zugeordnet; das Ankerelement bleibt eigenständig.`;
+      ? "Der Anker ist in der IFC-Datei ein einziges Bauteil."
+      : `${record.components.length} weitere Bauteile gehören zum Anker.`;
     const relationStatus = this.relationshipLoading.has(record.root.model)
       ? "IFC-Beziehungen werden geladen …"
       : this.relationshipErrors.has(record.root.model)
         ? `IFC-Beziehungen nicht verfügbar: ${this.relationshipErrors.get(record.root.model)}`
         : this.relationships.has(record.root.model)
           ? this.relatedRelationships(record).length
-            ? `${this.relatedRelationships(record).length} IFC-Beziehung(en) zu den gespeicherten IDs gefunden. Beziehungen belegen nicht automatisch eine mechanische Verbindung.`
-            : "Keine IFC-Beziehungen zu den gespeicherten Anker- und Komponenten-IDs gefunden."
+            ? `${this.relatedRelationships(record).length} gefunden (belegen keine mechanische Verbindung).`
+            : "keine."
           : "IFC-Beziehungen werden geladen …";
 
     this.editor.replaceChildren(
-      h("h3", {}, "Ankerverwaltung"),
-      h("p", { class: "anchor-root-name" }, part?.displayName || part?.name || record.root.globalId),
+      h("p", { class: "anchor-root-name", title: part?.name ?? "" }, part?.displayName || part?.name || record.root.globalId),
       h("dl", { class: "anchor-metadata" },
-        infoRow("IFC-Modell", rawValue(record.root.model)),
-        infoRow("Deutscher Bauteilname", rawValue(part?.displayName, "inferred")),
-        infoRow("Originalname", rawValue(part?.name)),
-        infoRow("IFC-Klasse", rawValue(part?.ifcClass)),
-        infoRow("GlobalId", rawValue(record.root.globalId)),
+        infoRow("Typ", record.anchorType),
+        infoRow("Status", classificationLabels[record.classificationStatus]),
+        infoRow("Material", part?.materialAssigned
+          ? `${part.materialLabel.label} (von uns zugeordnet)` : part?.material ? part.materialLabel.label : "Nicht vorhanden"),
         infoRow("Host-Bauteil", hostText),
+        infoRow("Verbindung", connectionLabels[record.connectionStatus]),
       ),
-      h("div", { class: "anchor-edit-fields" },
-        h("label", {}, "Ankertyp", type),
-        h("label", {}, "Klassifizierungsstatus", status),
-        h("label", {}, "Klassifizierungsquelle", source),
-        h("label", {}, "Begründung", rationale),
-        h("label", {}, "Verbindungsstatus", h("span", { class: "anchor-status-value" }, connectionLabels[record.connectionStatus])),
-        h("label", {}, "Verbindungsevidenz", evidence),
+      h("div", { class: "anchor-actions" }, hostButton, removeHost),
+      h("details", { class: "anchor-fold" },
+        h("summary", {}, "Angaben bearbeiten"),
+        h("div", { class: "anchor-edit-fields" },
+          h("label", {}, "Typ", type),
+          h("label", {}, "Status", status),
+          h("label", {}, "Quelle", source),
+          h("label", {}, "Begründung", rationale),
+          h("label", {}, "Begründung der Verbindung", evidence),
+        ),
+        h("div", { class: "anchor-actions" }, add, check, save, remove),
+        h("p", { class: "anchor-relationship-note" }, `IFC-Beziehungen: ${relationStatus}`),
+        ...this.renderRelationshipEvidence(record),
+        h("p", { class: "anchor-explosion-note" }, geometryWarning),
       ),
-      h("p", { class: "anchor-relationship-note" }, `IFC-Verbindungen: ${relationStatus}`),
-      ...this.renderRelationshipEvidence(record),
-      h("p", { class: "anchor-explosion-note" }, geometryWarning),
-      h("div", { class: "anchor-actions" }, add, hostButton, check, removeHost, save, remove),
     );
   }
 
@@ -598,8 +670,8 @@ export class AnchorExplorer {
       toast("Das Element ist bereits dieser Baugruppe zugeordnet.", true);
       return;
     }
-    const role = window.prompt("Funktion der vorhandenen IFC-Komponente (keine Annahme erforderlich):", part.typeName || part.objectType || "");
-    if (role === null) return;
+    // Die Funktion lässt sich danach in der Komponentenliste ändern (kein Abfragefenster mehr).
+    const role = part.typeName || part.objectType || "";
     this.updateRecord(record.anchorId, (current) => ({
       ...current,
       components: [...current.components, { ...ref, role: role.trim() }],
@@ -622,15 +694,16 @@ export class AnchorExplorer {
     }
     const ref = this.reference(item.model, item.key, part.globalId);
     if (!ref) return;
-    const evidence = window.prompt("Begründung für die Host-Zuordnung (z. B. dokumentierte Quelle):", "");
-    if (evidence === null) return;
+    // Kein Abfragefenster mehr: die Zuordnung gilt sofort als „von uns zugeordnet"; eine Begründung
+    // lässt sich danach im Feld „Begründung der Verbindung" ergänzen.
     this.updateRecord(record.anchorId, (current) => ({
       ...current,
       host: ref,
-      connectionStatus: evidence.trim() ? "manual" : "unknown",
-      connectionEvidence: evidence.trim(),
+      connectionStatus: "manual",
+      connectionEvidence: `Von uns zugeordnet: ${part.displayName}`,
       updatedAt: new Date().toISOString(),
     }));
+    toast(`${part.displayName} ist jetzt das Host-Bauteil.`);
   }
 
   private reference(model: string, key: string, globalId: string): IfcReference | null {

@@ -94,16 +94,16 @@ export function errorMessage(error: unknown): string {
 }
 
 export const classificationLabels: Record<ClassificationStatus, string> = {
-  unclassified: "Unclassified",
-  candidate: "Candidate",
-  manually_confirmed: "Manually confirmed",
-  geometrically_detected: "Geometrically detected (AABB)",
-  ifc_relationship_confirmed: "IFC relationship confirmed",
+  unclassified: "Nicht eingeordnet",
+  candidate: "Erkannt (laut IFC-Name)",
+  manually_confirmed: "Von uns bestätigt",
+  geometrically_detected: "Geometrisch erkannt",
+  ifc_relationship_confirmed: "Über IFC-Beziehung bestätigt",
 };
 
 export const connectionLabels: Record<ConnectionStatus, string> = {
   unknown: "Unbekannt",
-  manual: "Manuell dokumentiert",
-  geometric_candidate: "Geometrischer Kandidat (AABB)",
+  manual: "Von uns zugeordnet",
+  geometric_candidate: "Berührt sich (geometrisch)",
   ifc_relationship: "IFC-Beziehung vorhanden",
 };

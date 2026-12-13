@@ -39,6 +39,8 @@ interface DirectionResult {
   distance: number;
   blockers: SceneElement[];
   removable: SceneElement[];
+  /** Nachbarteile direkt daneben: innerhalb einer eigenen Ankerlänge in dieser Richtung. */
+  contacts: SceneElement[];
 }
 
 interface LocalFrame {
@@ -49,7 +51,7 @@ interface LocalFrame {
 
 const layerDefinitions: [Layer, string, string][] = [
   ["limitations", "Einschränkungen", "AABB-Überschneidungen und Berührungskandidaten; keine exakte Oberflächen- oder Verbindungsprüfung."],
-  ["degrees", "Bewegungsfreiheitsgrade", "Translationen entlang lokaler Achsen werden grob geprüft. Mechanik und Drehungen bleiben ohne Nachweis unbestimmt."],
+  ["degrees", "Bewegungsfreiheitsgrade", "Kann sich der Anker um seine eigene Länge verschieben, ohne an ein Nachbarteil zu stoßen? Nur Boxen, keine Mechanik."],
   ["connections", "Anschlüsse", "Zeigt manuell zugeordnete IFC-Elemente und dokumentierte IFC-Verbindungen, ohne sie gleichzusetzen."],
   ["directions", "Demontagerichtungen", "Prüft lineare AABB-Sweeps bis außerhalb der geladenen Geometrie; keine sichere Demontagebewertung."],
 ];
@@ -84,6 +86,11 @@ function intersects(a: Bounds, b: Bounds, tolerance: number): boolean {
   return a.min[0] <= b.max[0] + tolerance && a.max[0] >= b.min[0] - tolerance
     && a.min[1] <= b.max[1] + tolerance && a.max[1] >= b.min[1] - tolerance
     && a.min[2] <= b.max[2] + tolerance && a.max[2] >= b.min[2] - tolerance;
+}
+
+function encloses(outer: Bounds, inner: Bounds, tolerance: number): boolean {
+  return [0, 1, 2].every((axis) =>
+    outer.min[axis] <= inner.min[axis] + tolerance && outer.max[axis] >= inner.max[axis] - tolerance);
 }
 
 function boundsCentre(bounds: Bounds): THREE.Vector3 {
@@ -467,7 +474,19 @@ export class AnchorAnalysisPanel {
           id(element.ref) !== id(target.ref) && intersects(sweep, element.bounds, tolerance));
         const removable = blockers.filter((candidate) =>
           blockers.every((other) => id(other.ref) === id(candidate.ref)));
-        results.push({ axisName, sign, direction, distance, blockers, removable });
+        // Nahbereich: kann sich der Anker um seine eigene Länge bewegen, ohne in ein Nachbarteil zu laufen?
+        const near = Math.max(0.02, targetMaximum - targetMinimum);
+        const nearSweep = unionBounds(
+          translated(target.bounds, direction, tolerance),
+          translated(target.bounds, direction, near),
+        );
+        // Ein Nachbarteil sperrt nur die Richtung, auf deren Seite es über den Anker hinausragt. Eine Box,
+        // die den Anker ganz umschließt (z. B. ein großes, verwinkeltes Bauteil), sagt nichts über die Richtung.
+        const ownFace = projectionRange(target.bounds, direction)[1];
+        const contacts = blockers.filter((element) => intersects(nearSweep, element.bounds, tolerance)
+          && !encloses(element.bounds, target.bounds, tolerance)
+          && projectionRange(element.bounds, direction)[1] > ownFace + tolerance);
+        results.push({ axisName, sign, direction, distance, blockers, removable, contacts });
       }
     }
     return results;
@@ -523,7 +542,7 @@ export class AnchorAnalysisPanel {
   }
 
   private renderDegrees(
-    scene: AnalysisScene,
+    _scene: AnalysisScene,
     target: SceneElement,
     frame: LocalFrame,
     directions: DirectionResult[],
@@ -552,22 +571,27 @@ export class AnchorAnalysisPanel {
       group.add(ring);
       this.addText(group, `R${["x", "y", "z"][axis]} · ?`, ring.position.clone().addScaledVector(frame.axes[axis], radius * 1.15), 0x8992a0);
     }
-    const rows = degreeLabels.map((name) => {
-      const pair = directions.filter((direction) => direction.axisName === name);
-      const positive = pair.find((direction) => direction.sign === 1)!;
-      const negative = pair.find((direction) => direction.sign === -1)!;
-      return h("li", {},
-        h("strong", {}, name),
-        `: + ${this.directionState(positive)}, − ${this.directionState(negative)}; mechanisch: Nicht bestimmbar.`);
+    const nameOf = (list: SceneElement[]): string => {
+      const names = [...new Set(list.map((element) => element.name))];
+      return names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : "");
+    };
+    const free: string[] = [];
+    const rows = directions.map((direction) => {
+      const label = `${direction.axisName}${direction.sign > 0 ? "+" : "−"}`;
+      if (!direction.contacts.length) free.push(label);
+      return h("li", { class: direction.contacts.length ? "dof-blocked" : "dof-free" },
+        h("strong", {}, label), " ",
+        direction.contacts.length ? `gesperrt durch ${nameOf(direction.contacts)}` : "frei");
     });
-    rows.push(
-      h("li", {}, h("strong", {}, "Rx / Ry / Rz"), ": geometrisch und mechanisch nicht bestimmbar; ein dokumentierter Drehpunkt bzw. Bewegungsmechanismus fehlt."),
-    );
-    return this.resultSection("Bewegungsfreiheitsgrade", "Geometrisch berechnet / Nicht bestimmbar",
-      `${frame.description}. Ursprung: Mittelpunkt der IFC-Bounding-Box des Ankers; Geometrieprüfung nur als AABB-Sweep.`,
+    rows.push(h("li", { class: "dof-unknown" }, h("strong", {}, "Drehungen"), " nicht bestimmbar"));
+    const summary = free.length
+      ? `Geometrisch frei: ${free.join(", ")} (${free.length} von 6 Verschiebungen).`
+      : "Alle 6 Verschiebungen stoßen direkt an ein Nachbarteil.";
+    return this.resultSection("Bewegungsfreiheitsgrade", "Geometrisch berechnet (nur Boxen)",
+      summary,
       h("ul", { class: "anchor-analysis-list" }, ...rows),
       h("p", { class: "anchor-analysis-note" },
-        `Mechanische Freiheitsgrade bleiben für alle sechs Achsen Nicht bestimmbar. IFC-Beziehungen allein beschreiben hier keine belastbare Bewegungsrestriktion. ${scene.modelLabels.length} Modell(e) wurden geometrisch berücksichtigt.`));
+        `Geprüft wird nur der Nahbereich (eine Ankerlänge) mit Bounding-Boxen. Ob der Anker mechanisch hält (Schrauben, Verguss), steht nicht in der IFC-Datei und ist nicht bestimmbar. ${frame.description}.`));
   }
 
   private renderConnections(scene: AnalysisScene, record: AnchorRecord): HTMLElement {
