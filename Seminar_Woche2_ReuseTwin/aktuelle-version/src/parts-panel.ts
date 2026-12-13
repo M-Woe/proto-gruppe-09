@@ -15,7 +15,43 @@ import type { Evidence, Part, Parts, Value } from "./parts";
 
 /** Wonach sortiert werden kann. */
 type SortKey = "displayName" | "type" | "storey" | "model" | "material" | "length" | "width" | "height"
-  | "area" | "volume";
+  | "area" | "volume" | "count";
+
+/** Gleiche Bauteile (gleiche Bezeichnung, gleicher Typ, gleiches Material, gleiche Maße auf den cm). */
+interface PartGroup {
+  key: string;
+  parts: Part[];
+}
+
+/** Woran „dasselbe Bauteil" erkannt wird. Das Modell zählt nicht mit. */
+function groupKey(p: Part): string {
+  const r = (v: Value): string => (typeof v.value === "number" ? v.value.toFixed(2) : "–");
+  return [p.displayName, p.type, p.materialLabel.label, r(p.length), r(p.width), r(p.height)].join("|");
+}
+
+/** Fasst gleiche Bauteile zusammen; die Reihenfolge der Liste bleibt erhalten. */
+function groupParts(list: Part[]): PartGroup[] {
+  const map = new Map<string, PartGroup>();
+  for (const p of list) {
+    const key = groupKey(p);
+    let g = map.get(key);
+    if (!g) { g = { key, parts: [] }; map.set(key, g); }
+    g.parts.push(p);
+  }
+  return [...map.values()];
+}
+
+/** Die Maße kurz: „9,96 × 0,05 × 2,80 m" – leer, wenn eines fehlt. */
+function sizeText(p: Part): string {
+  const v = [p.length.value, p.width.value, p.height.value];
+  if (!v.every((x) => typeof x === "number")) return "";
+  return `${v.map((x) => fmtNumber(x as number, 2)).join(" × ")} m`;
+}
+
+/** Die verschiedenen Werte einer Gruppe, kurz: einer allein, sonst „n Geschosse" o. ä. */
+function distinct(values: string[]): string[] {
+  return [...new Set(values)];
+}
 
 interface Column {
   /** Der Schlüssel in der Zeile. */
@@ -51,9 +87,9 @@ const CHUNK = 120;
 /** Die Spalten des Reiters „Bauteile". */
 const COL_PARTS: Column[] = [
   { key: "displayName", label: "Bauteil", sort: "displayName" },
-  { key: "type", label: "Typ", sort: "type" },
+  { key: "size", label: "Maße", sort: "length", title: "Länge × Breite × Höhe in m" },
   { key: "storey", label: "Geschoss", sort: "storey" },
-  { key: "model", label: "Modell", sort: "model" },
+  { key: "count", label: "Anzahl", sort: "count", numeric: true, title: "Wie oft es genau dieses Bauteil gibt" },
 ];
 
 /** Die Spalten des Reiters „Geometrie". */
@@ -64,6 +100,7 @@ const COL_GEOMETRY: Column[] = [
   { key: "height", label: "Höhe", sort: "height", numeric: true },
   { key: "area", label: "Fläche", sort: "area", numeric: true },
   { key: "volume", label: "Volumen", sort: "volume", numeric: true },
+  { key: "count", label: "Anz.", sort: "count", numeric: true, title: "Wie oft es genau dieses Bauteil gibt" },
 ];
 
 /** Der Punkt, der zeigt, woher ein Wert kommt. */
@@ -101,6 +138,7 @@ function sortValue(p: Part, key: SortKey): number | string {
     case "height": return typeof p.height.value === "number" ? p.height.value : -Infinity;
     case "area": return typeof p.area.value === "number" ? p.area.value : -Infinity;
     case "volume": return typeof p.volume.value === "number" ? p.volume.value : -Infinity;
+    case "count": return 0;
   }
 }
 /** Die Bauteiltabelle in der rechten Panelspalte. */
@@ -118,6 +156,10 @@ export class PartsPanel {
 
   /** Wird aufgerufen, wenn in der Tabelle ein Bauteil angeklickt wird (Strg/Cmd: zur Auswahl dazu). */
   onPick: (id: string, additive: boolean) => void = () => {};
+  /** Eine zusammengefasste Zeile wurde angeklickt: alle ihre Bauteile wählen. */
+  onPickMany: (ids: string[], additive: boolean) => void = () => {};
+  /** Welche Gruppen (Geschosse, Materialien) aufgeklappt sind. */
+  private openGroups = new Set<string>();
   /** Wird aufgerufen, wenn die Kamera auf die Auswahl zoomen soll. */
   onFocus: () => void = () => {};
   /** Wird aufgerufen, wenn sich der Filter aendert (für die Sichtbarkeit im 3D). */
@@ -254,14 +296,18 @@ export class PartsPanel {
     this.bodyEl.scrollTop = top;
   }
 
-  /** Die Übersichtstabelle (Bauteile und Geometrie). */
+  /** Die Übersichtstabelle (Bauteile und Geometrie) – gleiche Bauteile stehen in einer Zeile. */
   private renderTable(list: Part[], cols: Column[]): void {
+    const groups = groupParts(list);
+    if (this.sort.key === "count") {
+      const dir = this.sort.dir;
+      groups.sort((a, b) => (a.parts.length - b.parts.length) * dir
+        || a.parts[0].displayName.localeCompare(b.parts[0].displayName, "de"));
+    }
     // Ausgewaehlte Zeilen, die erst spaeter nachgeladen wuerden, stehen oben – so ist die Auswahl immer sichtbar.
-    const pinned = this.tab === TAB_PARTS
-      ? list.filter((part, index) => index >= CHUNK && this.selected.has(part.id))
-      : [];
-    const pinnedIds = new Set(pinned.map((part) => part.id));
-    const rows = pinned.length ? [...pinned, ...list.filter((part) => !pinnedIds.has(part.id))] : list;
+    const isSel = (g: PartGroup): boolean => g.parts.some((p) => this.selected.has(p.id));
+    const pinned = groups.filter((g, index) => index >= CHUNK && isSel(g));
+    const rows = pinned.length ? [...pinned, ...groups.filter((g) => !pinned.includes(g))] : groups;
     const table = h("table", { class: "parts-table" });
     const head = h("tr");
     for (const c of cols) {
@@ -276,7 +322,7 @@ export class PartsPanel {
         }
         th.onclick = () => {
           if (this.sort.key === key) this.sort = { key, dir: this.sort.dir > 0 ? -1 : 1 };
-          else this.sort = { key, dir: 1 };
+          else this.sort = { key, dir: key === "count" ? -1 : 1 };
           this.render();
         };
       }
@@ -286,7 +332,10 @@ export class PartsPanel {
     const tbody = h("tbody");
     table.append(tbody);
 
-    const caption = this.caption(`${list.length} von ${this.parts.parts.length} Bauteilen`, this.unitsNote());
+    const text = list.length === this.parts.parts.length
+      ? `${list.length} Bauteile in ${groups.length} Zeilen`
+      : `${list.length} von ${this.parts.parts.length} Bauteilen in ${groups.length} Zeilen`;
+    const caption = this.caption(text, this.unitsNote());
     if (!list.length) {
       tbody.append(h("tr", {}, h("td", { class: "parts-empty", colspan: cols.length },
         "Keine Bauteile in der Auswahl.")));
@@ -305,7 +354,7 @@ export class PartsPanel {
       tbody.append(frag);
       if (shown < rows.length) {
         const more = h("tr", { class: "parts-more" },
-          h("td", { colspan: cols.length, title: `${rows.length - shown} weitere Bauteile` }, `${rows.length - shown} weitere …`));
+          h("td", { colspan: cols.length, title: `${rows.length - shown} weitere Zeilen` }, `${rows.length - shown} weitere …`));
         tbody.append(more);
         observer = new IntersectionObserver((entries) => {
           if (!entries.some((e) => e.isIntersecting)) return;
@@ -318,31 +367,37 @@ export class PartsPanel {
     this.bodyEl.replaceChildren(caption, table);
   }
 
-  /** Eine Zeile der Übersichtstabelle. */
-  private row(p: Part, cols: Column[]): HTMLElement {
-    const tr = h("tr", { "data-part": p.id, title: p.fullName });
-    if (this.selected.has(p.id)) tr.classList.add("selected");
+  /** Eine Zeile der Übersichtstabelle: ein Bauteil oder mehrere gleiche. */
+  private row(g: PartGroup, cols: Column[]): HTMLElement {
+    const p = g.parts[0];
+    const n = g.parts.length;
+    const tr = h("tr", { "data-part": p.id, title: n > 1 ? `${n} gleiche Bauteile – ein Klick wählt alle` : p.fullName });
+    if (g.parts.some((x) => this.selected.has(x.id))) tr.classList.add("selected");
     for (const c of cols) {
       const td = h("td", { class: c.numeric ? "num" : "" });
       switch (c.key) {
         case "displayName":
           td.append(p.displayName);
-          td.title = `${p.fullName}\nOriginal: ${p.name}`;
+          td.title = n > 1 ? `${n} × ${p.fullName}` : `${p.fullName}\nOriginal: ${p.name}`;
           break;
         case "type":
           td.append(p.type);
           td.title = `${p.type} – belegt durch ${basisLabel(p.naming.basis)}: ${p.naming.raw}`;
           break;
-        case "storey":
-          td.append(p.storeyLabel.short);
-          td.title = p.storey
-            ? `Original: ${p.storey}${p.storeyLabel.translated ? "" : " – das Kürzel ließ sich nicht übersetzen"}`
-            : MISSING;
+        case "storey": {
+          const st = distinct(g.parts.map((x) => x.storeyLabel.short));
+          td.append(st.length === 1 ? st[0] : `${st.length} Geschosse`);
+          td.title = distinct(g.parts.map((x) => x.storeyLabel.label)).join("\n");
           break;
-        case "model":
-          td.append(p.modelCode);
-          td.title = p.modelFile;
+        }
+        case "model": {
+          const m = distinct(g.parts.map((x) => x.modelCode));
+          td.append(m.join(" + "));
+          td.title = distinct(g.parts.map((x) => x.modelFile)).join("\n");
           break;
+        }
+        case "count": td.append(String(n)); break;
+        case "size": td.append(sizeText(p) || MISSING); td.title = sizeText(p); break;
         case "length": td.append(cellValue(p.length, fmtLength)); break;
         case "width": td.append(cellValue(p.width, fmtLength)); break;
         case "height": td.append(cellValue(p.height, fmtLength)); break;
@@ -351,8 +406,50 @@ export class PartsPanel {
       }
       tr.append(td);
     }
-    tr.onclick = (ev) => this.choose(p.id, ev.ctrlKey || ev.metaKey);
+    tr.onclick = (ev) => this.chooseGroup(g, ev.ctrlKey || ev.metaKey);
     return tr;
+  }
+
+  /** Wählt alle Bauteile einer Zeile (bei einem einzelnen wie bisher). */
+  private chooseGroup(g: PartGroup, additive: boolean): void {
+    if (g.parts.length === 1) this.choose(g.parts[0].id, additive);
+    else this.onPickMany(g.parts.map((x) => x.id), additive);
+  }
+
+  /** Eine einklappbare Gruppe (Geschoss oder Material); merkt sich, was aufgeklappt ist. */
+  private foldGroup(key: string, summary: HTMLElement[], body: () => HTMLElement[]): HTMLElement {
+    const box = h("details", { class: "parts-group" }) as HTMLDetailsElement;
+    const fill = (): void => {
+      if (box.dataset.filled) return;
+      box.dataset.filled = "1";
+      box.append(...body());
+    };
+    box.open = this.openGroups.has(key);
+    if (box.open) fill();
+    box.ontoggle = () => {
+      if (box.open) { this.openGroups.add(key); fill(); } else this.openGroups.delete(key);
+    };
+    box.append(h("summary", {}, ...summary));
+    return box;
+  }
+
+  /** Die Bauteile einer Gruppe als kurze Liste, gleiche zusammengefasst mit Anzahl. */
+  private groupList(parts: Part[]): HTMLElement {
+    const ul = h("ul", { class: "parts-group-list" });
+    const sorted = [...parts].sort((a, b) => a.displayName.localeCompare(b.displayName, "de"));
+    for (const g of groupParts(sorted)) {
+      const p = g.parts[0];
+      const n = g.parts.length;
+      const size = sizeText(p);
+      const li = h("li", { "data-part": p.id, title: n > 1 ? `${n} gleiche Bauteile${size ? ` (${size})` : ""} – ein Klick wählt alle` : `${p.fullName}${size ? ` (${size})` : ""}` },
+        h("span", { class: "parts-group-item" }, p.displayName),
+        h("span", { class: "muted" }, size),
+        h("span", { class: "parts-count" }, n > 1 ? `${n}×` : ""));
+      if (g.parts.some((x) => this.selected.has(x.id))) li.classList.add("selected");
+      li.onclick = (ev) => this.chooseGroup(g, ev.ctrlKey || ev.metaKey);
+      ul.append(li);
+    }
+    return ul;
   }
 
   /** Die Zeile über der Tabelle: was gerade steht, und in welchen Einheiten. */
@@ -401,81 +498,48 @@ export class PartsPanel {
       ? "Länge, Breite und Höhe in m · Fläche in m² · Volumen in m³"
       : `${this.parts.models.length} Modelle`;
   }
-  /** Der Reiter „Materialien": die Bauteile nach Material gruppiert. */
+  /** Der Reiter „Materialien": je Material eine einklappbare Gruppe mit den Bauteilen daraus. */
   private renderMaterials(list: Part[]): void {
-    interface Mat {
-      label: string;
-      raw: string;
-      count: number;
-      volume: number;
-      hasVolume: boolean;
-      layers: Map<string, { count: number; thickness: number | null; label: string }>;
-    }
+    interface Mat { key: string; label: string; assigned: boolean; parts: Part[]; volume: number; hasVolume: boolean }
     const mats = new Map<string, Mat>();
-    let without = 0;
-    let withoutVolume = 0;
-    let withoutHasVolume = false;
     for (const p of list) {
-      if (!p.material && !p.materialAssigned) {
-        without++;
-        if (typeof p.volume.value === "number") { withoutVolume += p.volume.value; withoutHasVolume = true; }
-        continue;
-      }
-      const key = p.materialAssigned ? `zug:${p.materialAssigned.material}` : p.materialLabel.raw;
+      const has = Boolean(p.material || p.materialAssigned);
+      const key = !has ? "ohne" : p.materialAssigned ? `zug:${p.materialAssigned.material}` : p.materialLabel.raw;
       let m = mats.get(key);
       if (!m) {
-        m = { label: p.materialAssigned ? `${p.materialLabel.label} (zugeordnet)` : p.materialLabel.label, raw: key, count: 0, volume: 0, hasVolume: false, layers: new Map() };
+        m = { key, label: has ? p.materialLabel.label : "Ohne Material", assigned: Boolean(p.materialAssigned),
+          parts: [], volume: 0, hasVolume: false };
         mats.set(key, m);
       }
-      m.count++;
+      m.parts.push(p);
       if (typeof p.volume.value === "number") { m.volume += p.volume.value; m.hasVolume = true; }
-      for (const l of p.layers) {
-        const cur = m.layers.get(l.material) ?? { count: 0, thickness: null, label: l.label };
-        cur.count++;
-        if (l.thickness !== null) cur.thickness = Math.max(cur.thickness ?? 0, l.thickness);
-        m.layers.set(l.material, cur);
-      }
     }
-    const rows = [...mats.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "de"));
-    const table = h("table", { class: "parts-table" });
-    const head = h("tr");
-    const matHeads: [string, string, boolean][] = [
-      ["Material", "col-material", false],
-      ["Schichten", "col-layers", false],
-      ["Schichtdicke", "col-thickness", true],
-      ["Bauteile", "col-count", true],
-      ["Volumen", "col-volume", true],
-    ];
-    for (const [label, cls, num] of matHeads) {
-      head.append(h("th", { class: `${cls}${num ? " num" : ""}` }, label));
-    }
-    table.append(h("thead", {}, head));
-    const tbody = h("tbody");
+    const rows = [...mats.values()].sort((a, b) =>
+      Number(a.key === "ohne") - Number(b.key === "ohne") || b.parts.length - a.parts.length
+      || a.label.localeCompare(b.label, "de"));
+    const wrap = h("div", { class: "parts-groups" });
     for (const m of rows) {
-      const layers = [...m.layers.values()].map((l) => `${l.label} (${l.count}×)`).join(", ");
-      const thick = [...m.layers.values()].map((l) => (l.thickness === null ? MISSING : fmtThickness(l.thickness)))
-        .join(" / ");
-      const tr = h("tr", { title: `Original: ${m.raw}` },
-        h("td", {}, m.label),
-        h("td", { title: layers }, layers || MISSING),
-        h("td", { class: "num" }, thick || MISSING),
-        h("td", { class: "num" }, String(m.count)),
-        h("td", { class: "num" }, m.hasVolume ? fmtVolume(m.volume) : MISSING));
-      tbody.append(tr);
+      const summary = [
+        h("span", { class: "parts-group-name", title: m.label }, m.label),
+      ];
+      if (m.assigned) summary.push(evDot({ value: m.label, evidence: "inferred" }) ?? h("span"));
+      summary.push(
+        h("span", { class: "muted", title: "Volumen zusammen" }, m.hasVolume ? fmtVolume(m.volume) : ""),
+        h("span", { class: "chip" }, `${m.parts.length} Bauteile`));
+      wrap.append(this.foldGroup(`mat:${m.key}`, summary, () => {
+        const out: HTMLElement[] = [];
+        const p = m.parts.find((x) => x.layers.length);
+        if (p) {
+          const layers = p.layers.map((l) => l.thickness === null ? l.label : `${l.label} ${fmtThickness(l.thickness)}`);
+          out.push(h("p", { class: "parts-group-note" }, `Schichten: ${layers.join(" · ")}`));
+        }
+        out.push(this.groupList(m.parts));
+        return out;
+      }));
     }
-    if (without) {
-      tbody.append(h("tr", { class: "parts-muted" },
-        h("td", {}, "Ohne Materialzuordnung"),
-        h("td", {}, MISSING),
-        h("td", { class: "num" }, MISSING),
-        h("td", { class: "num" }, String(without)),
-        h("td", { class: "num" }, withoutHasVolume ? fmtVolume(withoutVolume) : MISSING)));
-    }
-    if (!rows.length && !without) {
-      tbody.append(h("tr", {}, h("td", { class: "parts-empty", colspan: 5 }, "Keine Materialien in der Auswahl.")));
-    }
-    table.append(tbody);
-    this.bodyEl.replaceChildren(this.caption(`${rows.length} Materialien`, this.unitsNote()), table);
+    if (!rows.length) wrap.append(h("p", { class: "parts-empty" }, "Keine Materialien in der Auswahl."));
+    const count = rows.filter((m) => m.key !== "ohne").length;
+    this.bodyEl.replaceChildren(this.caption(`${count} Materialien`, "aufklappen zeigt die Bauteile"), wrap);
   }
 
   /** Der Reiter „Geschosse": die Bauteile nach Gebäude und Geschoss gruppiert. */
@@ -510,30 +574,18 @@ export class PartsPanel {
       a.building.localeCompare(b.building, "de") || (a.elevation ?? 0) - (b.elevation ?? 0));
     const wrap = h("div", { class: "parts-groups" });
     for (const s of groups) {
-      const box = h("details", { class: "parts-group" }) as HTMLDetailsElement;
-      box.open = true;
-      box.append(h("summary", {},
+      const summary = [
         h("span", {
           class: "parts-group-name",
-          title: s.raw ? `Original: ${s.raw}${s.translated ? "" : " – das Kürzel ließ sich nicht übersetzen"}` : "",
+          title: s.raw ? `Original: ${s.raw}${s.translated ? "" : " – das Kürzel ließ sich nicht übersetzen"}` : s.name,
         }, s.name),
         h("span", { class: "muted" }, s.elevation === null ? "" : fmtElevation(s.elevation)),
-        h("span", { class: "chip" }, [...s.models].join(" + ")),
-        h("span", { class: "chip" }, `${s.parts.length} Bauteile`)));
-      const list2 = h("ul", { class: "parts-group-list" });
-      for (const p of s.parts.sort((a, b) => a.displayName.localeCompare(b.displayName, "de"))) {
-        const li = h("li", { "data-part": p.id, title: p.fullName },
-          h("span", { class: "parts-group-item" }, p.displayName),
-          h("span", { class: "muted" }, p.type));
-        if (this.selected.has(p.id)) li.classList.add("selected");
-        li.onclick = (ev) => this.choose(p.id, ev.ctrlKey || ev.metaKey);
-        list2.append(li);
-      }
-      box.append(list2);
-      wrap.append(box);
+        h("span", { class: "chip" }, `${s.parts.length} Bauteile`),
+      ];
+      wrap.append(this.foldGroup(`st:${s.building}|${s.name}`, summary, () => [this.groupList(s.parts)]));
     }
     if (!groups.length) wrap.append(h("p", { class: "parts-empty" }, "Keine Geschosse in der Auswahl."));
-    this.bodyEl.replaceChildren(this.caption(`${groups.length} Geschosse`, this.unitsNote()), wrap);
+    this.bodyEl.replaceChildren(this.caption(`${groups.length} Geschosse`, "aufklappen zeigt die Bauteile"), wrap);
   }
 
   /** Der Reiter „Eigenschaften": die Details zum gewählten Bauteil. */
@@ -548,21 +600,10 @@ export class PartsPanel {
       return;
     }
     const wrap = h("div", { class: "parts-detail" });
+    const more = this.selected.size > 1 ? ` (+${this.selected.size - 1} weitere gewählt)` : "";
     wrap.append(h("div", { class: "parts-detail-head" },
-      h("strong", {}, p.fullName),
-      h("span", { class: "muted", title: p.name }, `Original: ${p.name}`)));
-
-    // 1. Identifikation
-    wrap.append(this.section("Identifikation", [
-      ["Bezeichnung", p.fullName, "source"],
-      ["Ursprünglicher Name", p.name || MISSING, "source"],
-      ["IFC-Klasse", p.ifcClass, "source"],
-      ["PredefinedType", p.predefinedType ?? MISSING, "source"],
-      ["GlobalId", p.globalId, "source"],
-      ["IFC-Modell", `${p.modelCode} – ${p.modelFile}`, "source"],
-      ["Geschoss", p.storeyLabel.label, "source"],
-      ["Planbezug", p.reference ?? MISSING, "source"],
-    ]));
+      h("strong", { title: `Original: ${p.name}` }, p.displayName),
+      h("span", { class: "muted" }, `${p.storeyLabel.short} · ${p.modelCode}${more}`)));
 
     // 2. Geometrie
     wrap.append(this.section("Geometrie", [
@@ -577,10 +618,8 @@ export class PartsPanel {
     const matRows: [string, string, Evidence][] = [
       ["Material", p.materialAssigned ? `${p.materialLabel.label} (von uns zugeordnet)` : p.materialLabel.label,
         p.material ? "source" : p.materialAssigned ? "inferred" : "unknown"],
-      ["Original", p.material ?? MISSING, p.material ? "source" : "unknown"],
-      ["Schichten", p.layers.length ? String(p.layers.length) : MISSING, p.layers.length ? "source" : "unknown"],
-      ["Gesamtdicke", fmtThickness(p.thickness), p.thickness !== null ? "source" : "unknown"],
     ];
+    if (p.layers.length) matRows.push(["Gesamtdicke", fmtThickness(p.thickness), p.thickness !== null ? "source" : "unknown"]);
     for (const l of p.layers) {
       matRows.push([`Schicht: ${l.label}`, fmtThickness(l.thickness), l.thickness !== null ? "source" : "unknown"]);
     }
@@ -610,11 +649,17 @@ export class PartsPanel {
       }
     }
 
-    // 5. Wie die deutsche Bezeichnung zustande kam
-    const beleg = this.section("Beleg der Bezeichnung", p.naming.sources.map((s) =>
-      [s.label, s.value, "source"] as [string, string, Evidence]));
-    wrap.append(beleg);
-    this.bodyEl.replaceChildren(this.caption("Eigenschaften des gewählten Bauteils", this.unitsNote()), wrap);
+    // 5. Die Angaben aus der IFC-Datei, für wer es genau wissen will (zugeklappt)
+    wrap.append(this.section("IFC-Angaben", [
+      ["Ursprünglicher Name", p.name || MISSING, "source"],
+      ["IFC-Klasse", p.ifcClass, "source"],
+      ["PredefinedType", p.predefinedType ?? MISSING, "source"],
+      ["GlobalId", p.globalId, "source"],
+      ["Datei", p.modelFile, "source"],
+      ["Planbezug", p.reference ?? MISSING, "source"],
+      ...p.naming.sources.map((x) => [`Name aus ${x.label}`, x.value, "source"] as [string, string, Evidence]),
+    ]));
+    this.bodyEl.replaceChildren(wrap);
   }
 
   /** Ein Abschnitt der Detailansicht, ein- und ausklappbar; fehlende Werte nur als kurze Sammelzeile. */
@@ -626,8 +671,10 @@ export class PartsPanel {
       const dot = evDot({ value: v, evidence }, true);
       dl.append(h("dt", {}, k), h("dd", {}, v, dot ?? ""));
     }
+    // Ein Abschnitt ganz ohne Werte bleibt weg – er wäre nur Text ohne Inhalt.
+    if (!dl.children.length && title !== "Geometrie") return h("span", { hidden: "" });
     const box = h("details", { class: "parts-detail-section" }) as HTMLDetailsElement;
-    box.open = title === "Identifikation" || title === "Geometrie" || title === "Material";
+    box.open = title === "Geometrie" || title === "Material";
     box.append(h("summary", {}, title), dl);
     if (missing.length) box.append(h("p", { class: "info-missing" }, `Nicht vorhanden: ${missing.join(", ")}`));
     return box;
@@ -642,11 +689,6 @@ export class PartsPanel {
   setSelection(ids: string[]): void {
     this.selected = new Set(ids);
     this.render();
-    for (const row of this.bodyEl.querySelectorAll<HTMLElement>("[data-part]")) {
-      if (this.selected.has(row.dataset.part ?? "")) {
-        row.scrollIntoView({ block: "nearest" });
-        break;
-      }
-    }
+    this.bodyEl.querySelector<HTMLElement>(".selected[data-part]")?.scrollIntoView({ block: "nearest" });
   }
 }

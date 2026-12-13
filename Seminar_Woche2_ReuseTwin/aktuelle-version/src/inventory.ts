@@ -33,6 +33,8 @@ openPage().then((page) => {
 
   // Ein Klick in der Tabelle wählt im 3D-Viewer (Strg/Cmd ergänzt die Auswahl).
   panel.onPick = (id, additive) => page.selection.select(id, additive);
+  // Eine zusammengefasste Zeile wählt alle gleichen Bauteile (Strg/Cmd ergänzt).
+  panel.onPickMany = (ids, additive) => page.selection.set(additive ? [...page.selection.list(), ...ids] : ids);
   panel.onFocus = () => page.focusSelection();
   // Die Karte zoomt auf dieselbe Auswahl.
   card.onFocus = () => page.focusSelection();

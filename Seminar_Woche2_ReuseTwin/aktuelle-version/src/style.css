@@ -142,7 +142,8 @@ body.shell.inventory #right-top { overflow: hidden; }
 .parts-table { width: 100%; border-collapse: collapse; font-size: 11.5px; table-layout: fixed; }
 .parts-table th.col-displayName { width: 30%; }
 .parts-table th.col-type { width: 21%; }
-.parts-table th.col-storey { width: 31%; }
+.parts-table th.col-size { width: 36%; }
+.parts-table th.col-storey { width: 20%; }
 .parts-table th.col-model { width: 12%; }
 .parts-table th.col-length, .parts-table th.col-width, .parts-table th.col-height,
 .parts-table th.col-area, .parts-table th.col-volume { width: 14.8%; }
@@ -836,3 +837,14 @@ body.shell.studio { grid-template-columns: minmax(0, 1fr); grid-template-areas: 
 /* In der Gebaeudeansicht nur der Umschalter: Sortierung, Filter und 2D/3D gehoeren zum Katalog. */
 .catalog-panel:not(.active) :is(.catalog-view-seg, .catalog-controls, .catalog-summary) { display: none; }
 .catalog-view-seg button { white-space: nowrap; }
+/* Zusammengefasste Bauteile in den Gruppen (Materialien, Geschosse) */
+.parts-group-list li { display: flex; gap: 8px; align-items: baseline; }
+.parts-group-list li .parts-group-item { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.parts-count { min-width: 2.4em; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); }
+.parts-group-note { margin: 0; padding: 2px 22px 4px; font-size: 11px; color: var(--muted); }
+.parts-group summary .ev { flex: 0 0 auto; }
+.parts-table th.col-count { width: 14%; }
+.parts-group > summary { list-style: none; }
+.parts-group > summary::-webkit-details-marker { display: none; }
+.parts-group > summary::before { content: "▸"; color: var(--muted); font-size: 10px; transition: transform .15s; flex: none; }
+.parts-group[open] > summary::before { transform: rotate(90deg); }
