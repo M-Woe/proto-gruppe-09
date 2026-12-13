@@ -1,5 +1,9 @@
 # Reuse Twin — student version
 
+> **Neuer Stand 13.12.2026** (Git-Tag `stand-2026-12-13`). Dieser Ordner ist die aktuelle Version: Anker-Explorer
+> zusammengeführt, Fehler behoben, eigene Materialzuordnung, übersichtlichere Tabellen, neues Aussehen mit
+> Materialfarben. Alle Änderungen auf Deutsch: [ÄNDERUNGEN.md](ÄNDERUNGEN.md).
+
 You build the interface: panels, diagrams and interactions for finding and understanding the recoverable materials
 in real building models. This folder has three pages:
 
