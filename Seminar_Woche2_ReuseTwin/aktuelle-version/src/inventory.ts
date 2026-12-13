@@ -49,7 +49,7 @@ openPage().then((page) => {
   const catalogEntries = (): CatalogItem[] =>
     sortCatalog(filterCatalog(catalogItems, catalogFilters), catalogSort);
 
-  catalogPanel.setProjection((model, key, plane) => page.viewer.elementProjection(model, key, plane));
+  catalogPanel.setDrawing((item, view) => page.viewer.elementDrawing(item.model, item.key, item.rotation, view));
   catalogPanel.onPick = (id, additive) => page.selection.select(id, additive);
 
   const focusCurrentView = (): void => {

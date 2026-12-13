@@ -10,7 +10,6 @@
 // Bewusst offen (noch nicht zugeordnet):
 // - die Treppe („Escalera ensamblada“) – die Gruppe schaut sie sich noch an
 // - importierte Zeichnungsteile (01.bak, 02, 03.dwg, 05.dwg, 06.dwg, 0000003_) – unklar, was sie sind
-// - „N1b“ – noch offen
 
 export interface MaterialAssignment {
   /** Der Materialname, wie er in der App erscheint. */
@@ -24,6 +23,7 @@ const RULES: { match: RegExp; material: string; reason: string }[] = [
   { match: /\bpalet/i, material: "Holz", reason: "Palette: Holz" },
   { match: /anclajes?\s+met[aá]lico/i, material: "Stahl", reason: "Metallanker („anclaje metálico“): Stahl" },
   { match: /^CLT_/i, material: "Brettsperrholz", reason: "CLT-Platte (Cross Laminated Timber): Brettsperrholz" },
+  { match: /^N1b$/i, material: "Stahl", reason: "„N1b“: dünnes Blech in Ankergröße (0,60 × 0,60 × 0,51 m, 0,013 m³) – Stahl" },
 ];
 
 /** Die Zuordnung fuer ein Bauteil ohne IFC-Material, oder null. */

@@ -50,8 +50,6 @@ export interface Label {
   at: [number, number, number]; // scene (glTF) point at the label's bottom-left corner
 }
 
-export type ProjectionPlane = "xy" | "xz" | "yz";
-
 function convexHull(points: [number, number][]): [number, number][] {
   if (points.length <= 3) return points;
   const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -149,6 +147,8 @@ export class Viewer {
   /** Die Rahmen der Elemente in ihrem eigenen Koordinatensystem (Cache: die Ausgangslage aendert sich nicht). */
   private frames: Map<string, Map<string, ElementFrame>> | null = null;
   private clippingPlane: THREE.Plane | null = null;
+  /** Die Kanten je Geometrie fuer den 2D-Katalog (werden einmal berechnet). */
+  private readonly edgeCache = new WeakMap<THREE.BufferGeometry, THREE.EdgesGeometry>();
   /** Die Kugel um alles, was gezeichnet wird (fuer die Sichtweite); null = neu berechnen. */
   private sceneSphere: THREE.Sphere | null = null;
 
@@ -443,32 +443,52 @@ export class Viewer {
     this.invalidate();
   }
 
-  /** Eine orthografische 2D-Projektion der tatsächlichen Ausgangsgeometrie eines Elements. */
-  elementProjection(model: string, key: string, plane: ProjectionPlane): [number, number][] {
+  /**
+   * Eine echte orthografische 2D-Zeichnung eines Elements aus seiner Ausgangsgeometrie: die Kanten der
+   * Dreiecksnetze (nur Kanten mit einem Knick, keine Dreiecksdiagonalen) und der Umriss. `rotation` ist die
+   * Katalogdrehung (3x3, spaltenweise), `view` die Blickrichtung im Katalog: "front" = Ansicht von vorn
+   * (x nach rechts, y nach oben), "top" = Draufsicht (x nach rechts, z nach unten). Laengen in Metern.
+   */
+  elementDrawing(model: string, key: string, rotation: number[], view: "front" | "top"):
+    { edges: number[]; outline: [number, number][]; min: [number, number]; max: [number, number] } | null {
     const st = this.states.get(model);
     const el = st?.elements.get(key);
-    if (!st || !el) return [];
-    const points: [number, number][] = [];
+    if (!st || !el) return null;
+    const rot = new THREE.Matrix4().setFromMatrix3(new THREE.Matrix3().fromArray(rotation));
     const full = new THREE.Matrix4();
     const v = new THREE.Vector3();
-    this.scene.updateMatrixWorld(true);
+    const project = (p: THREE.Vector3): [number, number] => view === "front" ? [p.x, -p.y] : [p.x, p.z];
+    const edges: number[] = [];
+    const points = new Map<string, [number, number]>();
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const mesh of el.meshes) {
       const geometry = mesh.geometry;
-      const position = geometry.getAttribute("position");
-      if (!position) continue;
+      if (!geometry.getAttribute("position")) continue;
       const home = mesh.userData.home as THREE.Matrix4;
       const parent = mesh.parent ? mesh.parent.matrixWorld : new THREE.Matrix4();
-      full.multiplyMatrices(parent, home);
-      for (let i = 0; i < position.count; i++) {
-        v.set(position.getX(i), position.getY(i), position.getZ(i)).applyMatrix4(full);
-        if (plane === "xy") points.push([v.x, v.y]);
-        else if (plane === "xz") points.push([v.x, v.z]);
-        else points.push([v.y, v.z]);
+      full.copy(rot).multiply(parent).multiply(home);
+      let edgeGeometry = this.edgeCache.get(geometry);
+      if (!edgeGeometry) {
+        edgeGeometry = new THREE.EdgesGeometry(geometry, 20);
+        this.edgeCache.set(geometry, edgeGeometry);
+      }
+      const ep = edgeGeometry.getAttribute("position");
+      for (let i = 0; i < ep.count; i++) {
+        v.set(ep.getX(i), ep.getY(i), ep.getZ(i)).applyMatrix4(full);
+        const [x, y] = project(v);
+        edges.push(x, y);
+      }
+      const pos = geometry.getAttribute("position");
+      for (let i = 0; i < pos.count; i++) {
+        v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(full);
+        const pt = project(v);
+        minX = Math.min(minX, pt[0]); maxX = Math.max(maxX, pt[0]);
+        minY = Math.min(minY, pt[1]); maxY = Math.max(maxY, pt[1]);
+        points.set(`${pt[0].toFixed(4)},${pt[1].toFixed(4)}`, pt);
       }
     }
-    const unique = new Map<string, [number, number]>();
-    for (const point of points) unique.set(`${point[0].toFixed(5)},${point[1].toFixed(5)}`, point);
-    return convexHull([...unique.values()]);
+    if (!points.size) return null;
+    return { edges, outline: convexHull([...points.values()]), min: [minX, minY], max: [maxX, maxY] };
   }
 
   /** HTML labels pinned to scene points; overlapping ones are hidden (earlier labels win). */

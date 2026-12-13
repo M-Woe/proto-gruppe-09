@@ -513,11 +513,7 @@ export function catalogSections(items: CatalogItem[], sort: CatalogSort = "stand
   const catRank = (c: Category) => String(CATEGORY_ORDER.indexOf(c)).padStart(2, "0");
   const sectionOf = (item: CatalogItem): { key: string; label: string } => {
     if (sort === "material") return { key: item.materialLabel, label: item.materialLabel };
-    if (sort === "storey") {
-      const p = item.part;
-      const elevation = p.storeyElevation ?? Number.POSITIVE_INFINITY;
-      return { key: `${elevation.toFixed(3).padStart(12, "0")}|${p.storeyLabel.label}`, label: p.storeyLabel.label };
-    }
+    if (sort === "storey") return { key: item.part.storeyLabel.label, label: item.part.storeyLabel.label };
     if (sort === "size") return sizeClass(item);
     return { key: catRank(item.category), label: CATEGORY_NAMES[item.category] };
   };
@@ -542,7 +538,14 @@ export function catalogSections(items: CatalogItem[], sort: CatalogSort = "stand
     section.groups.set(grp.key, group);
   }
   const compare = (a: string, b: string) => a.localeCompare(b, "de");
-  return [...sections.entries()].sort(([a], [b]) => compare(a, b)).map(([key, section]) => ({
+  // Geschosse von unten nach oben (die tiefste Hoehenlage ihrer Bauteile), sonst nach dem Schluessel.
+  const rank = (_key: string, section: { groups: Map<string, CatalogGroup> }): number => {
+    if (sort !== "storey") return 0;
+    const levels = [...section.groups.values()].flatMap((g) => g.items.map((i) => i.part.storeyElevation))
+      .filter((v): v is number => v !== null);
+    return levels.length ? Math.min(...levels) : Number.POSITIVE_INFINITY;
+  };
+  return [...sections.entries()].sort(([a, sa], [b, sb]) => rank(a, sa) - rank(b, sb) || compare(a, b)).map(([key, section]) => ({
     key,
     label: section.label,
     groups: [...section.groups.values()].sort((a, b) => compare(a.key, b.key))
