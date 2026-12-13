@@ -28,6 +28,7 @@ openPage().then((page) => {
   const panel = new PartsPanel(page.parts, document.getElementById("right-top")!);
   const card = new InfoCard(page.parts, document.getElementById("viewport")!);
   new AnchorExplorer(page, document.getElementById("left-top")!);
+  (window as any).__page = page; // DEBUG-REMOVE
 
   // Ein Klick in der Tabelle wählt im 3D-Viewer (Strg/Cmd ergänzt die Auswahl).
   panel.onPick = (id, additive) => page.selection.select(id, additive);
@@ -106,6 +107,8 @@ openPage().then((page) => {
     for (const model of page.viewer.models()) {
       page.viewer.setDisplay(model.keys, "all", model.label);
     }
+    // Zurueck aufs Gebaeude schauen: sonst bliebe der Drehpunkt mitten im (weit entfernten) Katalog.
+    page.viewer.frame();
   };
 
   catalogPanel.onChange = (mode) => {

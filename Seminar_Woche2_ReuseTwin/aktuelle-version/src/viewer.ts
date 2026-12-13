@@ -149,6 +149,8 @@ export class Viewer {
   /** Die Rahmen der Elemente in ihrem eigenen Koordinatensystem (Cache: die Ausgangslage aendert sich nicht). */
   private frames: Map<string, Map<string, ElementFrame>> | null = null;
   private clippingPlane: THREE.Plane | null = null;
+  /** Die Kugel um alles, was gezeichnet wird (fuer die Sichtweite); null = neu berechnen. */
+  private sceneSphere: THREE.Sphere | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     // transparent: the page's dot grid shows behind the model
@@ -162,6 +164,8 @@ export class Viewer {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = !STILL; // a little inertia after a drag
     this.controls.dampingFactor = 0.14;
+    // Zoomen zum Mauszeiger: der Drehpunkt wandert mit dorthin, wo man hineinzoomt, statt weit weg zu bleiben.
+    this.controls.zoomToCursor = true;
     this.controls.addEventListener("change", () => this.invalidate());
     this.controls.addEventListener("start", () => (this.flight = null)); // a drag takes over from a camera move
     new ResizeObserver(() => this.resize()).observe(canvas);
@@ -202,6 +206,7 @@ export class Viewer {
     for (const el of elements.values()) for (const mesh of el.meshes) box.expandByObject(mesh);
     const centre = box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
     this.frames = null; // ein neues Modell aendert die Rahmen
+    this.sceneSphere = null;
     this.states.set(label, {
       label, group, elements, visible: true, centre,
       members: new Set(elements.keys()), translucent: new Set(), mode: "all", colorOf: () => null,
@@ -255,6 +260,7 @@ export class Viewer {
     const st = this.states.get(label);
     if (!st || st.visible === visible) return;
     st.visible = visible;
+    this.sceneSphere = null;
     st.group.visible = visible;
     this.apply();
   }
@@ -315,6 +321,7 @@ export class Viewer {
       }
     }
     this.scene.updateMatrixWorld(true);
+    this.sceneSphere = null;
     this.invalidate();
   }
 
@@ -543,7 +550,6 @@ export class Viewer {
       for (const m of this.states.get(e.model)?.elements.get(e.key)?.meshes ?? []) box.expandByObject(m);
     }
     this.flyTo(box, from, fly);
-    this.flyTo(box, undefined, fly);
   }
 
   /** Moves the camera to a box: its centre in view, far enough that the box fits. */
@@ -674,11 +680,34 @@ export class Viewer {
     if (this.stale) this.applyNow();
     if (!this.dirty) return;
     this.dirty = false;
+    if (!this.flight) this.fitClipping();
     const t0 = performance.now();
     this.renderer.render(this.scene, this.camera);
     this.lastFrameMs = performance.now() - t0;
     if (this.labels.length) this.placeLabels();
   };
+
+  /**
+   * Passt die Sichtweite (near/far) an die Kamera und alles Gezeichnete an, damit beim Drehen, Zoomen und
+   * Verschieben nichts abgeschnitten wird - auch im weitlaeufigen Bauteilkatalog.
+   */
+  private fitClipping(): void {
+    if (!this.sceneSphere) {
+      const box = new THREE.Box3();
+      for (const st of this.states.values()) if (st.visible) box.expandByObject(st.group);
+      this.sceneSphere = box.isEmpty() ? null : box.getBoundingSphere(new THREE.Sphere());
+    }
+    const s = this.sceneSphere;
+    if (!s) return;
+    const d = this.camera.position.distanceTo(s.center);
+    const far = Math.max(d + s.radius * 1.05, 1);
+    const near = Math.max(Math.min(Math.max(d - s.radius, 0) * 0.5, far / 2000), far / 20000, 0.005);
+    if (Math.abs(this.camera.far - far) > far * 0.01 || Math.abs(this.camera.near - near) > near * 0.05) {
+      this.camera.far = far;
+      this.camera.near = near;
+      this.camera.updateProjectionMatrix();
+    }
+  }
 
   private placeLabels(): void {
     const w = this.canvas.clientWidth;
