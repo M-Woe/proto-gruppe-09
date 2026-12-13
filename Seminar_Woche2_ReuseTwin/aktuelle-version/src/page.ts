@@ -26,7 +26,10 @@ export interface Page {
   /** All elements of all loaded models, with their IFC properties (src/parts.ts). */
   readonly parts: Parts;
   /** Everything the import read for the active model (model.json), fetched on first use and then kept. */
-  model(): Promise<IngestResult>;
+  model(label?: string): Promise<IngestResult>;
+  /** The source-file fingerprint and placement used by the shared viewer. */
+  modelFingerprint(label: string): string | null;
+  modelOffset(label: string): [number, number, number];
   /** Die gemeinsame Auswahl aller Ansichten (3D-Viewer, Tabelle, Infokarte). */
   readonly selection: Selection;
   /** Meldet jede Änderung der Auswahl (die eindeutigen Ids der Bauteile). */
@@ -264,7 +267,9 @@ export async function openPage(): Promise<Page | null> {
     viewer,
     catalog: [],
     setStatus,
-    model: () => fetchModel(active),
+    model: (label = active) => fetchModel(label),
+    modelFingerprint: (label) => summaries.get(label)?.source.sha256 ?? null,
+    modelOffset: (label) => offsets.get(label) ?? [0, 0, 0],
     selection,
     onSelect: (fn) => void listeners.push(fn),
     focusSelection: () => viewer.focus(selection.selectedParts().map((p) => ({ model: p.model, key: p.key }))),

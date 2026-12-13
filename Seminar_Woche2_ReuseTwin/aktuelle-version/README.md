@@ -154,3 +154,19 @@ Die Inventory-Seite enthält eine gemeinsame 2D-/3D-Katalogansicht:
 
 Die Katalogansicht verändert keine IFC-Daten oder ursprünglichen Weltkoordinaten. Die bereitgestellten
 `out/`-Modelldaten erlauben den sofortigen lokalen Start der 3D- und 2D-Darstellung.
+## Anker-Explorer (übernommen vom Zweig `add-anker-explorer`)
+
+Das linke Panel der Inventory-Seite ist der Anker-Explorer: Ankerauswahl, eigene 3D-Detailansicht mit
+Komponentenliste, lokaler Explosion, Schnittebene und vier zuschaltbaren Analyseebenen (Einschränkungen,
+Bewegungsfreiheitsgrade, Anschlüsse, Demontagerichtungen). Der Chat sitzt eingeklappt darunter.
+
+| Datei | Was |
+|---|---|
+| `src/anchor-explorer.ts` | Panel, Ankerliste, Erfassung, Detailviewer, Explosion, Schnitt |
+| `src/anchor-analysis.ts` | Die Analyseebenen (AABB-Prüfungen, Freiheitsgrade, Demontagerichtungen) |
+| `src/anchor-data.ts` | Die Ankerdatensätze im Browserspeicher (getrennt von den IFC-Dateien) |
+| `src/viewer.ts` | Neu: `setTransparent()`, `setClippingPlane()`, `elementFrames(keys)` |
+
+Die Analyse zeigt IFC-Daten und geometrisch berechnete Beobachtungen getrennt. Geometrischer Kontakt gilt nicht als
+Nachweis einer mechanischen Verbindung. Mechanische Freiheitsgrade oder eine gesicherte Demontage werden ohne
+entsprechende Daten nicht behauptet.

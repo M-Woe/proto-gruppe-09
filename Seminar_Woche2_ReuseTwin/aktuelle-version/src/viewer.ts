@@ -97,6 +97,7 @@ interface ModelState {
   elements: Map<string, Element3D>;
   visible: boolean;
   members: Set<string>;
+  translucent: Set<string>;
   mode: DisplayMode;
   colorOf: (key: string) => THREE.Color | null;
   /** The centre of the model as it was loaded — the frame the core wrote it in. */
@@ -147,6 +148,7 @@ export class Viewer {
   private labels: { el: HTMLElement; at: THREE.Vector3; w: number; h: number }[] = [];
   /** Die Rahmen der Elemente in ihrem eigenen Koordinatensystem (Cache: die Ausgangslage aendert sich nicht). */
   private frames: Map<string, Map<string, ElementFrame>> | null = null;
+  private clippingPlane: THREE.Plane | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     // transparent: the page's dot grid shows behind the model
@@ -202,7 +204,7 @@ export class Viewer {
     this.frames = null; // ein neues Modell aendert die Rahmen
     this.states.set(label, {
       label, group, elements, visible: true, centre,
-      members: new Set(elements.keys()), mode: "all", colorOf: () => null,
+      members: new Set(elements.keys()), translucent: new Set(), mode: "all", colorOf: () => null,
     });
     if (!this.active) this.active = label;
     this.apply();
@@ -358,9 +360,9 @@ export class Viewer {
    * um die Bauteile einheitlich auszurichten. Die Ausgangslage wird genommen - der Katalog darf sie
    * nicht veraendern.
    */
-  elementFrames(): Map<string, Map<string, ElementFrame>> {
-    // Die Ausgangslage aendert sich nicht: das Ergebnis wird einmal berechnet und dann gehalten.
-    if (this.frames) return this.frames;
+  elementFrames(keysByModel?: Map<string, ReadonlySet<string>>): Map<string, Map<string, ElementFrame>> {
+    // Die Ausgangslage aendert sich nicht: das vollstaendige Ergebnis wird einmal berechnet und dann gehalten.
+    if (!keysByModel && this.frames) return this.frames;
     this.scene.updateMatrixWorld(true);
     const out = new Map<string, Map<string, ElementFrame>>();
     const inv = new THREE.Matrix4();
@@ -369,6 +371,7 @@ export class Viewer {
     for (const st of this.states.values()) {
       const perModel = new Map<string, ElementFrame>();
       for (const [key, el] of st.elements) {
+        if (keysByModel && !keysByModel.get(st.label)?.has(key)) continue;
         const min = new THREE.Vector3(Infinity, Infinity, Infinity);
         const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
         const axes = { x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
@@ -408,10 +411,29 @@ export class Viewer {
           axes: { x: [axes.x.x, axes.x.y, axes.x.z], y: [axes.y.x, axes.y.y, axes.y.z], z: [axes.z.x, axes.z.y, axes.z.z] },
         });
       }
-    this.frames = out;
+    if (!keysByModel) this.frames = out;
       out.set(st.label, perModel);
     }
     return out;
+  }
+
+  /** Render selected elements translucently without changing the model or the other elements. */
+  setTransparent(keys: Iterable<string>, enabled: boolean, model?: string): void {
+    const st = this.state(model);
+    if (!st) return;
+    st.translucent = enabled ? new Set(keys) : new Set();
+    this.apply();
+  }
+
+  /** Apply a view-local clipping plane; null restores the full geometry. */
+  setClippingPlane(plane: THREE.Plane | null): void {
+    this.clippingPlane = plane?.clone() ?? null;
+    this.renderer.localClippingEnabled = this.clippingPlane !== null;
+    for (const material of this.materials.values()) {
+      material.clippingPlanes = this.clippingPlane ? [this.clippingPlane] : null;
+      material.needsUpdate = true;
+    }
+    this.invalidate();
   }
 
   /** Eine orthografische 2D-Projektion der tatsächlichen Ausgangsgeometrie eines Elements. */
@@ -580,6 +602,7 @@ export class Viewer {
     let m = this.materials.get(id);
     if (!m) {
       m = make();
+      m.clippingPlanes = this.clippingPlane ? [this.clippingPlane] : null;
       this.materials.set(id, m);
     }
     return m;
@@ -608,7 +631,7 @@ export class Viewer {
       for (const [key, el] of st.elements) {
         const member = st.members.has(key);
         const visible = st.visible && (member || st.mode !== "isolate");
-        const ghosted = !member && st.mode === "ghost";
+        const ghosted = st.translucent.has(key) || (!member && st.mode === "ghost");
         const selected = this.selection.get(st.label)?.has(key) ?? false;
         const hovered = st.label === this.hoverModel && this.hover.has(key);
         const highlight = selected ? SELECT : hovered ? HOVER : null;

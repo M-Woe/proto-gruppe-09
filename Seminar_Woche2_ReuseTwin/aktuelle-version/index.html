@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -26,15 +26,12 @@
       <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch light / dark mode"></button>
     </header>
 
-    <!-- Left: your panel (top) and the chat (bottom) -->
+    <!-- Links: Anker-Explorer (oben) und der Chat (unten) -->
     <aside class="shell-left split">
-      <section id="slot-left" aria-label="Your panel, left">
-        <div class="column-head"><h2 class="section-title">Your panel</h2></div>
+      <section id="slot-left" aria-label="Anker-Explorer">
+        <div class="column-head"><h2 class="section-title">Anker-Explorer</h2></div>
         <div class="slot-body" id="left-top">
-          <p class="slot-note"><strong>Fill this space</strong> with the information you find useful for deciding
-            what can be recovered from this building — for the whole model, a storey, or the element you click.</p>
-          <p class="slot-note">Write it in <code>src/inventory.ts</code> (<code>slots.leftTop</code>). The data: what the
-            import read from the IFC, every value <em>source</em> or <em>computed</em> — keep that visible.</p>
+          <p class="slot-note">Wähle einen Anker im 3D-Modell aus, um seine konstruktiven Eigenschaften und Anschlüsse zu untersuchen.</p>
         </div>
       </section>
       <section id="chat-panel" aria-label="Chat with a local language model">
@@ -60,7 +57,7 @@
       <canvas class="stage-canvas" id="canvas"></canvas>
     </main>
 
-    <!-- Right: the parts table (top) and your own panel (bottom) -->
+    <!-- Rechts: die Bauteiltabelle -->
     <aside class="shell-right split">
       <section id="slot-right-top" aria-label="Bauteiltabelle">
         <div class="column-head">
@@ -69,13 +66,6 @@
             aria-expanded="true" aria-controls="right-top">&#9666;</button>
         </div>
         <div class="slot-body" id="right-top"></div>
-      </section>
-      <section id="slot-right-bottom" aria-label="Your panel, right bottom">
-        <div class="column-head"><h2 class="section-title">Your panel</h2></div>
-        <div class="slot-body" id="right-bottom">
-          <p class="slot-note"><strong>Fill this space</strong> with the information you see fit.</p>
-          <p class="slot-note">Write it in <code>src/inventory.ts</code> (<code>slots.rightBottom</code>).</p>
-        </div>
       </section>
     </aside>
 

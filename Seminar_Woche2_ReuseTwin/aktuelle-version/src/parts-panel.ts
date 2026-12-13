@@ -255,6 +255,12 @@ export class PartsPanel {
 
   /** Die Übersichtstabelle (Bauteile und Geometrie). */
   private renderTable(list: Part[], cols: Column[]): void {
+    // Ausgewaehlte Zeilen, die erst spaeter nachgeladen wuerden, stehen oben – so ist die Auswahl immer sichtbar.
+    const pinned = this.tab === TAB_PARTS
+      ? list.filter((part, index) => index >= CHUNK && this.selected.has(part.id))
+      : [];
+    const pinnedIds = new Set(pinned.map((part) => part.id));
+    const rows = pinned.length ? [...pinned, ...list.filter((part) => !pinnedIds.has(part.id))] : list;
     const table = h("table", { class: "parts-table" });
     const head = h("tr");
     for (const c of cols) {
@@ -292,13 +298,13 @@ export class PartsPanel {
     let observer: IntersectionObserver | null = null;
     const appendChunk = (): void => {
       observer?.disconnect();
-      const end = Math.min(shown + CHUNK, list.length);
+      const end = Math.min(shown + CHUNK, rows.length);
       const frag = document.createDocumentFragment();
-      for (; shown < end; shown++) frag.append(this.row(list[shown], cols));
+      for (; shown < end; shown++) frag.append(this.row(rows[shown], cols));
       tbody.append(frag);
-      if (shown < list.length) {
+      if (shown < rows.length) {
         const more = h("tr", { class: "parts-more" },
-          h("td", { colspan: cols.length, title: `${list.length - shown} weitere Bauteile` }, `${list.length - shown} weitere …`));
+          h("td", { colspan: cols.length, title: `${rows.length - shown} weitere Bauteile` }, `${rows.length - shown} weitere …`));
         tbody.append(more);
         observer = new IntersectionObserver((entries) => {
           if (!entries.some((e) => e.isIntersecting)) return;
