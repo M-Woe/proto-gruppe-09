@@ -815,3 +815,4 @@ body.shell.studio { grid-template-columns: minmax(0, 1fr); grid-template-areas: 
   #chat-log { max-height: 50vh; }
   #counts { display: none; }
 }
+.catalog-filter-box.has-active summary { color: var(--accent-ink); }

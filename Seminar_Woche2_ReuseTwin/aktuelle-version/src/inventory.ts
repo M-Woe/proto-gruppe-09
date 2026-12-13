@@ -28,7 +28,8 @@ openPage().then((page) => {
   const panel = new PartsPanel(page.parts, document.getElementById("right-top")!);
   const card = new InfoCard(page.parts, document.getElementById("viewport")!);
   new AnchorExplorer(page, document.getElementById("left-top")!);
-  (window as any).__page = page; // DEBUG-REMOVE
+  // Nur beim Entwickeln: die Seite in der Browser-Konsole erreichbar (window.__page).
+  if (import.meta.env.DEV) (window as unknown as { __page: unknown }).__page = page;
 
   // Ein Klick in der Tabelle wählt im 3D-Viewer (Strg/Cmd ergänzt die Auswahl).
   panel.onPick = (id, additive) => page.selection.select(id, additive);

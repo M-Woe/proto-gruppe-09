@@ -23,6 +23,7 @@ export class CatalogPanel {
   private sort: CatalogSort = "standard";
   private filters: CatalogFilters = { ...EMPTY_CATALOG_FILTERS };
   private items: CatalogItem[] = [];
+  private itemSignature = "";
   private selected = new Set<string>();
   private projection: ((model: string, key: string, plane: ProjectionPlane) => [number, number][]) =
     () => [];
@@ -115,9 +116,16 @@ export class CatalogPanel {
   setItems(items: CatalogItem[]): void {
     this.items = items;
     const controls = this.root.querySelector(".catalog-controls");
-    const old = controls?.querySelector(".catalog-filter-box");
-    old?.remove();
-    controls?.append(this.buildFilters());
+    const old = controls?.querySelector<HTMLDetailsElement>(".catalog-filter-box");
+    // Gleiche Bauteile wie vorher: das Filterfeld bleibt, wie es ist (offen, mit den gewaehlten Werten).
+    const signature = items.map((i) => i.id).join("|");
+    if (old && signature === this.itemSignature) return;
+    this.itemSignature = signature;
+    const fresh = this.buildFilters() as HTMLDetailsElement;
+    if (old) {
+      fresh.open = old.open;
+      old.replaceWith(fresh);
+    } else controls?.append(fresh);
   }
 
   setSelected(ids: string[]): void {
@@ -203,7 +211,16 @@ export class CatalogPanel {
 
   private buildFilters(): HTMLElement {
     const details = h("details", { class: "catalog-filter-box" }) as HTMLDetailsElement;
-    details.append(h("summary", {}, "Filter"));
+    const summaryLabel = h("summary", {}, "Filter");
+    details.append(summaryLabel);
+    const markActive = () => {
+      const n = Object.entries(this.filters).filter(([key, value]) =>
+        value !== null && value !== "" && !(key === "loadBearing" && value === "all")).length;
+      summaryLabel.textContent = n ? `Filter (${n} aktiv)` : "Filter";
+      details.classList.toggle("has-active", n > 0);
+    };
+    markActive();
+    this.markActiveFilters = markActive;
     const body = h("div", { class: "catalog-filter-body" });
 
     const select = (label: string, options: string[], key: "model" | "category" | "material" | "storey" | "type"): HTMLSelectElement => {
@@ -212,8 +229,9 @@ export class CatalogPanel {
       for (const option of [...new Set(options)].sort((a, b) => a.localeCompare(b, "de"))) {
         el.append(h("option", { value: option }, option));
       }
+      el.value = String((this.filters as unknown as Record<string, unknown>)[key] ?? "");
       el.onchange = () => {
-        (this.filters as unknown as Record<string, unknown>)[key] = key === "category" ? el.value : el.value;
+        (this.filters as unknown as Record<string, unknown>)[key] = el.value;
         this.emitFilters();
       };
       return el;
@@ -225,6 +243,7 @@ export class CatalogPanel {
     for (const [value, label] of [...modelOptions].sort((a, b) => b[1].localeCompare(a[1], "de"))) {
       modelSelect.append(h("option", { value }, label));
     }
+    modelSelect.value = this.filters.model;
     modelSelect.onchange = () => { this.filters.model = modelSelect.value; this.emitFilters(); };
 
     const categorySelect = h("select", { "aria-label": "Alle Kategorien" }) as HTMLSelectElement;
@@ -233,6 +252,7 @@ export class CatalogPanel {
       const label = CATEGORY_NAMES[key];
       categorySelect.append(h("option", { value: key }, label));
     }
+    categorySelect.value = this.filters.category;
     categorySelect.onchange = () => { this.filters.category = categorySelect.value as Category | ""; this.emitFilters(); };
 
     const materials = this.items.map((i) => i.materialLabel);
@@ -250,6 +270,7 @@ export class CatalogPanel {
     for (const [value, label] of [["all", "Alle Tragfunktionen"], ["true", "Tragend"], ["false", "Nicht tragend"]] as const) {
       load.append(h("option", { value }, label));
     }
+    load.value = this.filters.loadBearing;
     load.onchange = () => { this.filters.loadBearing = load.value as CatalogFilters["loadBearing"]; this.emitFilters(); };
     body.append(load);
 
@@ -262,6 +283,10 @@ export class CatalogPanel {
     for (const [label, minKey, maxKey] of ranges) {
       const min = h("input", { type: "number", step: "0.01", placeholder: "Min", "aria-label": `${label} mindestens` }) as HTMLInputElement;
       const max = h("input", { type: "number", step: "0.01", placeholder: "Max", "aria-label": `${label} höchstens` }) as HTMLInputElement;
+      const minValue = this.filters[minKey];
+      const maxValue = this.filters[maxKey];
+      if (typeof minValue === "number") min.value = String(minValue);
+      if (typeof maxValue === "number") max.value = String(maxValue);
       const update = () => {
         (this.filters as unknown as Record<string, unknown>)[minKey] = min.value === "" ? null : Number(min.value);
         (this.filters as unknown as Record<string, unknown>)[maxKey] = max.value === "" ? null : Number(max.value);
@@ -283,7 +308,12 @@ export class CatalogPanel {
     return details;
   }
 
-  private emitFilters(): void { this.onFilterChange({ ...this.filters }); }
+  private markActiveFilters: () => void = () => {};
+
+  private emitFilters(): void {
+    this.markActiveFilters();
+    this.onFilterChange({ ...this.filters });
+  }
 
   private planeFor(category: Category): ProjectionPlane {
     if (category === "slab" || category === "roof") return "xy";
