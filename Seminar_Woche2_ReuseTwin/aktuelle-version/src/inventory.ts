@@ -1,7 +1,7 @@
-// Inventory (student version): the model in 3D, the parts table in the right panel, three empty bubbles
-// for your panels, and a chat.
-// Fill the bubbles with what you find useful — see "YOUR PANELS" below. All data comes from the core's API
-// (src/api.ts): what the import read from the IFC (source) and what it computed from the geometry (computed).
+// Inventory: das Modell in 3D mit Bauteilkatalog (2D/3D), die Bauteiltabelle rechts, der Anker-Explorer links
+// und ein Chat. Alle Daten kommen ueber die API des Cores (src/api.ts): was der Import aus der IFC gelesen hat
+// (Quelle) und was er aus der Geometrie berechnet hat (berechnet). Die Anker-Metadaten liegen getrennt von
+// den IFC-Dateien; der Viewer liest die importierte Geometrie nur.
 import { failed, openPage } from "./page";
 import { initChat } from "./chat";
 import { h } from "./dom";
@@ -14,6 +14,7 @@ import {
   EMPTY_CATALOG_FILTERS, type CatalogItem, type CatalogSort, type CatalogFilters,
 } from "./catalog";
 import { CatalogPanel } from "./catalog-panel";
+import { AnchorExplorer } from "./anchor-explorer";
 
 initChat();
 
@@ -26,9 +27,14 @@ openPage().then((page) => {
   // 3D-Viewer: die Auswahl führt die Seite, alle Ansichten zeigen sie nur an.
   const panel = new PartsPanel(page.parts, document.getElementById("right-top")!);
   const card = new InfoCard(page.parts, document.getElementById("viewport")!);
+  new AnchorExplorer(page, document.getElementById("left-top")!);
+  // Nur beim Entwickeln: die Seite in der Browser-Konsole erreichbar (window.__page).
+  if (import.meta.env.DEV) (window as unknown as { __page: unknown }).__page = page;
 
   // Ein Klick in der Tabelle wählt im 3D-Viewer (Strg/Cmd ergänzt die Auswahl).
   panel.onPick = (id, additive) => page.selection.select(id, additive);
+  // Eine zusammengefasste Zeile wählt alle gleichen Bauteile (Strg/Cmd ergänzt).
+  panel.onPickMany = (ids, additive) => page.selection.set(additive ? [...page.selection.list(), ...ids] : ids);
   panel.onFocus = () => page.focusSelection();
   // Die Karte zoomt auf dieselbe Auswahl.
   card.onFocus = () => page.focusSelection();
@@ -45,7 +51,7 @@ openPage().then((page) => {
   const catalogEntries = (): CatalogItem[] =>
     sortCatalog(filterCatalog(catalogItems, catalogFilters), catalogSort);
 
-  catalogPanel.setProjection((model, key, plane) => page.viewer.elementProjection(model, key, plane));
+  catalogPanel.setDrawing((item, view) => page.viewer.elementDrawing(item.model, item.key, item.rotation, view));
   catalogPanel.onPick = (id, additive) => page.selection.select(id, additive);
 
   const focusCurrentView = (): void => {
@@ -104,6 +110,8 @@ openPage().then((page) => {
     for (const model of page.viewer.models()) {
       page.viewer.setDisplay(model.keys, "all", model.label);
     }
+    // Zurueck aufs Gebaeude schauen: sonst bliebe der Drehpunkt mitten im (weit entfernten) Katalog.
+    page.viewer.frame();
   };
 
   catalogPanel.onChange = (mode) => {
@@ -204,22 +212,38 @@ openPage().then((page) => {
     resizer.addEventListener("pointercancel", stop);
   }
 
-  // --- YOUR PANELS -------------------------------------------------------------------------------------
-  // The three bubbles. Each holds a note until you replace its content, e.g.
-  //   slots.rightTop.replaceChildren(h("p", {}, "…"))      (h from ./dom builds elements)
-  const slots = {
-    leftTop: document.getElementById("left-top")!,
-    rightTop: document.getElementById("right-top")!,
-    rightBottom: document.getElementById("right-bottom")!,
-  };
-  // What you have:
-  //   page.summary                 the active model's file, schema, units, storeys, counts
-  //   await page.model()           everything the import read: elements, properties, materials, spatial structure …
-  //   page.onSelect((key) => …)    the clicked element's key (null: none); api.element(page.label, key) gives its record
-  //   page.viewer                  the 3D view: setSelection, setHover, setColors, setDisplay, frame
-  //   page.models                  every model in the 3D view (label, keys, visible) — all of them are loaded at once
-  //   page.setModelVisible(l, v)   show or hide one model in the 3D view (its geometry stays loaded)
-  //   page.setActiveModel(l)       the model the panels and the API calls talk about (the model menu does this too)
-  //   page.parts                   every element of every model, with the German names (src/parts.ts)
-  void slots;
+  // --- Die linke Spalte: Anker-Explorer breiter oder schmaler ziehen, Chat ein- und ausklappen ----------
+  const leftColumn = document.querySelector<HTMLElement>(".shell-left");
+  if (leftColumn) {
+    const resizer = h("div", { class: "anchor-resizer", title: "Anker-Explorer breiter oder schmaler ziehen" });
+    leftColumn.append(resizer);
+    let dragging = false;
+    resizer.addEventListener("pointerdown", (ev) => {
+      dragging = true;
+      resizer.setPointerCapture(ev.pointerId);
+      ev.preventDefault();
+    });
+    resizer.addEventListener("pointermove", (ev) => {
+      if (!dragging || window.innerWidth <= 900) return;
+      const width = Math.max(300, Math.min(640, ev.clientX));
+      document.documentElement.style.setProperty("--shell-left", `${width}px`);
+    });
+    const stop = () => { dragging = false; };
+    resizer.addEventListener("pointerup", stop);
+    resizer.addEventListener("pointercancel", stop);
+  }
+  // Der Chat ist zunaechst eingeklappt, damit der Anker-Explorer Platz hat.
+  const chatPanel = document.getElementById("chat-panel");
+  const chatHead = chatPanel?.querySelector<HTMLElement>(".column-head");
+  if (chatPanel && chatHead) {
+    const chatToggle = h("button", { type: "button", class: "secondary small chat-toggle", "aria-expanded": "false",
+      title: "Chat ein- oder ausklappen" }, "▸") as HTMLButtonElement;
+    chatPanel.classList.add("collapsed");
+    chatToggle.onclick = () => {
+      const off = chatPanel.classList.toggle("collapsed");
+      chatToggle.textContent = off ? "▸" : "▾";
+      chatToggle.setAttribute("aria-expanded", off ? "false" : "true");
+    };
+    chatHead.append(chatToggle);
+  }
 }).catch(failed);

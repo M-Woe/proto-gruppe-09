@@ -142,7 +142,8 @@ body.shell.inventory #right-top { overflow: hidden; }
 .parts-table { width: 100%; border-collapse: collapse; font-size: 11.5px; table-layout: fixed; }
 .parts-table th.col-displayName { width: 30%; }
 .parts-table th.col-type { width: 21%; }
-.parts-table th.col-storey { width: 31%; }
+.parts-table th.col-size { width: 36%; }
+.parts-table th.col-storey { width: 20%; }
 .parts-table th.col-model { width: 12%; }
 .parts-table th.col-length, .parts-table th.col-width, .parts-table th.col-height,
 .parts-table th.col-area, .parts-table th.col-volume { width: 14.8%; }
@@ -220,7 +221,7 @@ body.shell.inventory #right-top { overflow: hidden; }
 
 /* --- Der Bauteilkatalog: Umschalter und Beschriftungen -------------------------------------------- */
 .explosion-panel.hidden { display: none; }
-.catalog-panel { position: absolute; right: 14px; top: 14px; z-index: 6; width: 252px; max-width: calc(100% - 28px);
+.catalog-panel { position: absolute; right: 14px; top: 14px; z-index: 6; width: 300px; max-width: calc(100% - 28px);
   background: var(--details); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
 .catalog-seg { display: flex; gap: 2px; padding: 3px; }
 .catalog-seg button { flex: 1 1 0; border: none; background: transparent; color: var(--soft); font-size: 11.5px;
@@ -245,12 +246,15 @@ body.shell.inventory #right-top { overflow: hidden; }
 .catalog-2d[hidden] { display: none; }
 .catalog-2d svg { width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .catalog-2d svg:active { cursor: grabbing; }
-.catalog-2d-part { fill: color-mix(in srgb, var(--card) 82%, #dbe6ee); stroke: var(--muted); stroke-width: 1.2;
- vector-effect: non-scaling-stroke; cursor: pointer; }
-.catalog-2d-part:hover { fill: var(--chip-hover); stroke: var(--accent-ink); stroke-width: 2; }
-.catalog-2d-part.selected { fill: color-mix(in srgb, #ff7a00 24%, var(--card)); stroke: #ff7a00; stroke-width: 3; }
-.catalog-2d-heading { fill: var(--text); font-size: 14px; font-weight: 700; }
-.catalog-2d-name { fill: var(--muted); font-size: 9.5px; }
+.catalog-2d-part { cursor: pointer; }
+.catalog-2d-fill { fill: color-mix(in srgb, var(--card) 70%, #dbe6ee); stroke: none; }
+.catalog-2d-edges { fill: none; stroke: var(--soft); stroke-width: 0.8; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.catalog-2d-part:hover .catalog-2d-fill { fill: var(--chip-hover); }
+.catalog-2d-part:hover .catalog-2d-edges { stroke: var(--accent-ink); }
+.catalog-2d-part.selected .catalog-2d-fill { fill: color-mix(in srgb, #ff7a00 28%, var(--card)); }
+.catalog-2d-part.selected .catalog-2d-edges { stroke: #ff7a00; stroke-width: 1.6; }
+.catalog-2d-heading { fill: var(--text); font-size: 30px; font-weight: 700; }
+.catalog-2d-group { fill: var(--muted); font-size: 13px; font-weight: 600; }
 .catalog-2d-empty { fill: var(--muted); font-size: 14px; }
 .catalog-labels { position: absolute; inset: 0; pointer-events: none; }
 .catalog-label { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap;
@@ -301,6 +305,54 @@ body.shell.inventory #right-top { overflow: hidden; }
   text-transform: uppercase; color: var(--muted); }
 .parts-detail-section .facts { font-size: 12px; }
 .parts-detail-section .facts dd { display: flex; align-items: baseline; gap: 5px; justify-content: flex-end; }
+
+/* --- Anker-Explorer ------------------------------------------------------------------------------- */
+.anchor-explorer { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; padding: 8px 10px; }
+.anchor-toolbar, .anchor-create, .anchor-filters { display: flex; flex-wrap: wrap; gap: 6px; flex: none; }
+.anchor-create { flex-direction: column; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft-box); }
+.anchor-create input, .anchor-filters input, .anchor-filters select { flex: 1 1 110px; width: 100%; font-size: 11.5px; padding: 5px 7px; border-radius: 7px; }
+.anchor-toolbar button, .anchor-create button, .anchor-actions button { font-size: 11px; padding: 5px 8px; }
+.anchor-list, .anchor-editor { min-height: 0; overflow-y: auto; }
+.anchor-list { flex: 0 0 30%; border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
+.anchor-list-item { display: flex; align-items: flex-start; gap: 6px; width: 100%; padding: 7px; border: 0; border-bottom: 1px solid var(--line);
+  border-radius: 0; background: transparent; color: var(--text); text-align: left; box-shadow: none; white-space: normal; }
+.anchor-list-item:hover { background: var(--chip); filter: none; }
+.anchor-list-item.selected { background: var(--on-bg); color: var(--accent-ink); }
+.anchor-list-copy { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.anchor-list-copy strong, .anchor-list-copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anchor-list-copy strong { font-size: 11.5px; }
+.anchor-list-copy span { font-size: 10px; color: var(--muted); }
+.anchor-status { flex: none; max-width: 108px; padding: 2px 6px; border-radius: 999px; background: var(--chip); color: var(--soft); font-size: 9px; }
+.anchor-empty, .anchor-warning { padding: 8px; border-radius: 8px; font-size: 10.5px; line-height: 1.45; }
+.anchor-empty { color: var(--muted); }
+.anchor-warning { color: var(--orange); background: var(--orange-bg); }
+.anchor-editor { flex: 1 1 auto; padding: 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
+.anchor-editor h3 { margin: 0 0 6px; font-size: 12px; }
+.anchor-editor h4 { margin: 10px 0 4px; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.anchor-fields { display: grid; grid-template-columns: minmax(75px, 40%) minmax(0, 1fr); gap: 4px 7px; font-size: 10.5px; }
+.anchor-fields dt { color: var(--muted); }
+.anchor-fields dd { margin: 0; overflow-wrap: anywhere; }
+.anchor-editor select, .anchor-editor input { width: 100%; font-size: 10.5px; padding: 4px 6px; border-radius: 7px; }
+.anchor-editor textarea { width: 100%; min-height: 42px; resize: vertical; font-size: 10.5px; }
+.anchor-component { margin: 5px 0; padding: 6px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.anchor-component:hover, .anchor-component.selected { background: var(--on-bg); }
+.anchor-component strong, .anchor-component .muted, .anchor-component .mono { display: block; overflow-wrap: anywhere; }
+.anchor-component strong { font-size: 10.5px; }
+.anchor-component .muted { font-size: 9.5px; }
+.anchor-component .mono { font-size: 9px; }
+.anchor-actions { display: flex; flex-wrap: wrap; gap: 5px; margin: 7px 0; }
+.anchor-detail { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 8px; gap: 6px; }
+.anchor-detail-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; flex: none; }
+.anchor-detail-controls select, .anchor-detail-controls button { font-size: 10.5px; padding: 4px 7px; }
+.anchor-detail-host { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; }
+.anchor-detail-host input { width: 13px; height: 13px; padding: 0; }
+.anchor-explosion { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--muted); flex: none; }
+.anchor-explosion input { flex: 1 1 auto; min-width: 0; accent-color: var(--primary); }
+.anchor-explosion output { width: 44px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.anchor-canvas-wrap { flex: 1 1 auto; min-height: 100px; position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
+.anchor-detail-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.anchor-detail-message { margin: auto; padding: 14px; color: var(--muted); text-align: center; font-size: 11px; }
+.anchor-detail-status { flex: none; color: var(--muted); font-size: 9.5px; line-height: 1.35; }
 
 /* --- Frame: top bar, side panels, stage, bottom bar (the same on both pages) ------------------------ */
 :root { --shell-top: 60px; --shell-bottom: 40px; --shell-left: 300px; --shell-right: 320px; }
@@ -767,3 +819,38 @@ body.shell.studio { grid-template-columns: minmax(0, 1fr); grid-template-areas: 
   #chat-log { max-height: 50vh; }
   #counts { display: none; }
 }
+.catalog-filter-box.has-active summary { color: var(--accent-ink); }
+
+/* Ein- und ausklappbare Abschnitte (Infokarte, Detailansicht der Tabelle, Anker-Explorer) */
+.info-section > summary, .parts-detail-section > summary, .anchor-fold > summary {
+  cursor: pointer; list-style: none; margin: 0 0 4px; font-size: 9.5px; font-weight: 700; letter-spacing: .07em;
+  text-transform: uppercase; color: var(--muted); user-select: none; }
+.info-section > summary::-webkit-details-marker, .parts-detail-section > summary::-webkit-details-marker,
+.anchor-fold > summary::-webkit-details-marker { display: none; }
+.info-section > summary::before, .parts-detail-section > summary::before, .anchor-fold > summary::before {
+  content: "▸"; display: inline-block; width: 1.1em; transition: transform .15s; }
+.info-section[open] > summary::before, .parts-detail-section[open] > summary::before, .anchor-fold[open] > summary::before {
+  transform: rotate(90deg); }
+.info-section:not([open]), .parts-detail-section:not([open]) { padding-bottom: 0; }
+.info-missing { margin: 3px 0 0; font-size: 10px; color: var(--muted); }
+
+/* In der Gebaeudeansicht nur der Umschalter: Sortierung, Filter und 2D/3D gehoeren zum Katalog. */
+.catalog-panel:not(.active) :is(.catalog-view-seg, .catalog-controls, .catalog-summary) { display: none; }
+.catalog-view-seg button { white-space: nowrap; }
+/* Zusammengefasste Bauteile in den Gruppen (Materialien, Geschosse) */
+.parts-group-list li { display: flex; gap: 8px; align-items: baseline; }
+.parts-group-list li .parts-group-item { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.parts-count { min-width: 2.4em; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); }
+.parts-group-note { margin: 0; padding: 2px 22px 4px; font-size: 11px; color: var(--muted); }
+.parts-group summary .ev { flex: 0 0 auto; }
+.parts-table th.col-count { width: 14%; }
+.parts-group > summary { list-style: none; }
+.parts-group > summary::-webkit-details-marker { display: none; }
+.parts-group > summary::before { content: "▸"; color: var(--muted); font-size: 10px; transition: transform .15s; flex: none; }
+.parts-group[open] > summary::before { transform: rotate(90deg); }
+/* Ordner in der Bauteiltabelle */
+.parts-table tr.parts-folder td { background: var(--chip); font-size: 12px; border-bottom: 1px solid var(--line); }
+.parts-table tr.parts-folder:hover td { background: var(--on-bg); }
+.parts-folder-arrow { display: inline-block; width: 14px; color: var(--muted); font-size: 10px; transition: transform .15s; }
+.parts-table tr.parts-folder.open .parts-folder-arrow { transform: rotate(90deg); }
+.parts-table tr:not(.parts-folder) td:first-child { padding-left: 21px; }

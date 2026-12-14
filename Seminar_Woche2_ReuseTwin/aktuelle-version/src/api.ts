@@ -72,10 +72,15 @@ function uploadIfc(file: File, geometry: boolean, onProgress: (fraction: number)
   });
 }
 
+/** Nur der Dateiname, nicht der Pfad auf dem Rechner, auf dem importiert wurde (z. B. C:\\Users\\…). */
+function shortFiles(models: ModelListItem[]): ModelListItem[] {
+  return models.map((m) => (m.file ? { ...m, file: m.file.split(/[\\/]/).pop() || m.file } : m));
+}
+
 export const api = {
-  models: () => call<ModelListItem[]>("GET", "/api/models"),
+  models: () => call<ModelListItem[]>("GET", "/api/models").then(shortFiles),
   /** Deletes out/<label>/ and its stored upload (never the original file); returns the models that remain. */
-  deleteModel: (label: string) => call<ModelListItem[]>("DELETE", `/api/models/${enc(label)}`),
+  deleteModel: (label: string) => call<ModelListItem[]>("DELETE", `/api/models/${enc(label)}`).then(shortFiles),
   summary: (label: string) => call<ModelSummary>("GET", `/api/models/${enc(label)}`),
   /** The whole model.json (tens of MB for a big model): fetch it once and keep it. */
   model: (label: string) => call<IngestResult>("GET", `/api/models/${enc(label)}/model.json`),

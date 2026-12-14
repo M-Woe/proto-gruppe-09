@@ -50,8 +50,6 @@ export interface Label {
   at: [number, number, number]; // scene (glTF) point at the label's bottom-left corner
 }
 
-export type ProjectionPlane = "xy" | "xz" | "yz";
-
 function convexHull(points: [number, number][]): [number, number][] {
   if (points.length <= 3) return points;
   const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -97,6 +95,7 @@ interface ModelState {
   elements: Map<string, Element3D>;
   visible: boolean;
   members: Set<string>;
+  translucent: Set<string>;
   mode: DisplayMode;
   colorOf: (key: string) => THREE.Color | null;
   /** The centre of the model as it was loaded — the frame the core wrote it in. */
@@ -119,8 +118,8 @@ interface Flight {
   clip: [number, number]; // near, far at the end of the move
   t0: number;
 }
-const SELECT = new THREE.Color("#ff7a00");
-const HOVER = new THREE.Color("#ffd23f");
+const SELECT = new THREE.Color("#c8643b"); // Akzentfarbe (Terrakotta)
+const HOVER = new THREE.Color("#e7a582");
 
 export class Viewer {
   readonly renderer: THREE.WebGLRenderer;
@@ -147,6 +146,11 @@ export class Viewer {
   private labels: { el: HTMLElement; at: THREE.Vector3; w: number; h: number }[] = [];
   /** Die Rahmen der Elemente in ihrem eigenen Koordinatensystem (Cache: die Ausgangslage aendert sich nicht). */
   private frames: Map<string, Map<string, ElementFrame>> | null = null;
+  private clippingPlane: THREE.Plane | null = null;
+  /** Die Kanten je Geometrie fuer den 2D-Katalog (werden einmal berechnet). */
+  private readonly edgeCache = new WeakMap<THREE.BufferGeometry, THREE.EdgesGeometry>();
+  /** Die Kugel um alles, was gezeichnet wird (fuer die Sichtweite); null = neu berechnen. */
+  private sceneSphere: THREE.Sphere | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     // transparent: the page's dot grid shows behind the model
@@ -160,6 +164,8 @@ export class Viewer {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = !STILL; // a little inertia after a drag
     this.controls.dampingFactor = 0.14;
+    // Zoomen zum Mauszeiger: der Drehpunkt wandert mit dorthin, wo man hineinzoomt, statt weit weg zu bleiben.
+    this.controls.zoomToCursor = true;
     this.controls.addEventListener("change", () => this.invalidate());
     this.controls.addEventListener("start", () => (this.flight = null)); // a drag takes over from a camera move
     new ResizeObserver(() => this.resize()).observe(canvas);
@@ -200,9 +206,10 @@ export class Viewer {
     for (const el of elements.values()) for (const mesh of el.meshes) box.expandByObject(mesh);
     const centre = box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
     this.frames = null; // ein neues Modell aendert die Rahmen
+    this.sceneSphere = null;
     this.states.set(label, {
       label, group, elements, visible: true, centre,
-      members: new Set(elements.keys()), mode: "all", colorOf: () => null,
+      members: new Set(elements.keys()), translucent: new Set(), mode: "all", colorOf: () => null,
     });
     if (!this.active) this.active = label;
     this.apply();
@@ -253,6 +260,7 @@ export class Viewer {
     const st = this.states.get(label);
     if (!st || st.visible === visible) return;
     st.visible = visible;
+    this.sceneSphere = null;
     st.group.visible = visible;
     this.apply();
   }
@@ -313,6 +321,7 @@ export class Viewer {
       }
     }
     this.scene.updateMatrixWorld(true);
+    this.sceneSphere = null;
     this.invalidate();
   }
 
@@ -358,9 +367,9 @@ export class Viewer {
    * um die Bauteile einheitlich auszurichten. Die Ausgangslage wird genommen - der Katalog darf sie
    * nicht veraendern.
    */
-  elementFrames(): Map<string, Map<string, ElementFrame>> {
-    // Die Ausgangslage aendert sich nicht: das Ergebnis wird einmal berechnet und dann gehalten.
-    if (this.frames) return this.frames;
+  elementFrames(keysByModel?: Map<string, ReadonlySet<string>>): Map<string, Map<string, ElementFrame>> {
+    // Die Ausgangslage aendert sich nicht: das vollstaendige Ergebnis wird einmal berechnet und dann gehalten.
+    if (!keysByModel && this.frames) return this.frames;
     this.scene.updateMatrixWorld(true);
     const out = new Map<string, Map<string, ElementFrame>>();
     const inv = new THREE.Matrix4();
@@ -369,6 +378,7 @@ export class Viewer {
     for (const st of this.states.values()) {
       const perModel = new Map<string, ElementFrame>();
       for (const [key, el] of st.elements) {
+        if (keysByModel && !keysByModel.get(st.label)?.has(key)) continue;
         const min = new THREE.Vector3(Infinity, Infinity, Infinity);
         const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
         const axes = { x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
@@ -408,38 +418,77 @@ export class Viewer {
           axes: { x: [axes.x.x, axes.x.y, axes.x.z], y: [axes.y.x, axes.y.y, axes.y.z], z: [axes.z.x, axes.z.y, axes.z.z] },
         });
       }
-    this.frames = out;
+    if (!keysByModel) this.frames = out;
       out.set(st.label, perModel);
     }
     return out;
   }
 
-  /** Eine orthografische 2D-Projektion der tatsächlichen Ausgangsgeometrie eines Elements. */
-  elementProjection(model: string, key: string, plane: ProjectionPlane): [number, number][] {
+  /** Render selected elements translucently without changing the model or the other elements. */
+  setTransparent(keys: Iterable<string>, enabled: boolean, model?: string): void {
+    const st = this.state(model);
+    if (!st) return;
+    st.translucent = enabled ? new Set(keys) : new Set();
+    this.apply();
+  }
+
+  /** Apply a view-local clipping plane; null restores the full geometry. */
+  setClippingPlane(plane: THREE.Plane | null): void {
+    this.clippingPlane = plane?.clone() ?? null;
+    this.renderer.localClippingEnabled = this.clippingPlane !== null;
+    for (const material of this.materials.values()) {
+      material.clippingPlanes = this.clippingPlane ? [this.clippingPlane] : null;
+      material.needsUpdate = true;
+    }
+    this.invalidate();
+  }
+
+  /**
+   * Eine echte orthografische 2D-Zeichnung eines Elements aus seiner Ausgangsgeometrie: die Kanten der
+   * Dreiecksnetze (nur Kanten mit einem Knick, keine Dreiecksdiagonalen) und der Umriss. `rotation` ist die
+   * Katalogdrehung (3x3, spaltenweise), `view` die Blickrichtung im Katalog: "front" = Ansicht von vorn
+   * (x nach rechts, y nach oben), "top" = Draufsicht (x nach rechts, z nach unten). Laengen in Metern.
+   */
+  elementDrawing(model: string, key: string, rotation: number[], view: "front" | "top"):
+    { edges: number[]; outline: [number, number][]; min: [number, number]; max: [number, number] } | null {
     const st = this.states.get(model);
     const el = st?.elements.get(key);
-    if (!st || !el) return [];
-    const points: [number, number][] = [];
+    if (!st || !el) return null;
+    const rot = new THREE.Matrix4().setFromMatrix3(new THREE.Matrix3().fromArray(rotation));
     const full = new THREE.Matrix4();
     const v = new THREE.Vector3();
-    this.scene.updateMatrixWorld(true);
+    const project = (p: THREE.Vector3): [number, number] => view === "front" ? [p.x, -p.y] : [p.x, p.z];
+    const edges: number[] = [];
+    const points = new Map<string, [number, number]>();
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const mesh of el.meshes) {
       const geometry = mesh.geometry;
-      const position = geometry.getAttribute("position");
-      if (!position) continue;
+      if (!geometry.getAttribute("position")) continue;
       const home = mesh.userData.home as THREE.Matrix4;
       const parent = mesh.parent ? mesh.parent.matrixWorld : new THREE.Matrix4();
-      full.multiplyMatrices(parent, home);
-      for (let i = 0; i < position.count; i++) {
-        v.set(position.getX(i), position.getY(i), position.getZ(i)).applyMatrix4(full);
-        if (plane === "xy") points.push([v.x, v.y]);
-        else if (plane === "xz") points.push([v.x, v.z]);
-        else points.push([v.y, v.z]);
+      full.copy(rot).multiply(parent).multiply(home);
+      let edgeGeometry = this.edgeCache.get(geometry);
+      if (!edgeGeometry) {
+        edgeGeometry = new THREE.EdgesGeometry(geometry, 20);
+        this.edgeCache.set(geometry, edgeGeometry);
+      }
+      const ep = edgeGeometry.getAttribute("position");
+      for (let i = 0; i < ep.count; i++) {
+        v.set(ep.getX(i), ep.getY(i), ep.getZ(i)).applyMatrix4(full);
+        const [x, y] = project(v);
+        edges.push(x, y);
+      }
+      const pos = geometry.getAttribute("position");
+      for (let i = 0; i < pos.count; i++) {
+        v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(full);
+        const pt = project(v);
+        minX = Math.min(minX, pt[0]); maxX = Math.max(maxX, pt[0]);
+        minY = Math.min(minY, pt[1]); maxY = Math.max(maxY, pt[1]);
+        points.set(`${pt[0].toFixed(4)},${pt[1].toFixed(4)}`, pt);
       }
     }
-    const unique = new Map<string, [number, number]>();
-    for (const point of points) unique.set(`${point[0].toFixed(5)},${point[1].toFixed(5)}`, point);
-    return convexHull([...unique.values()]);
+    if (!points.size) return null;
+    return { edges, outline: convexHull([...points.values()]), min: [minX, minY], max: [maxX, maxY] };
   }
 
   /** HTML labels pinned to scene points; overlapping ones are hidden (earlier labels win). */
@@ -521,7 +570,6 @@ export class Viewer {
       for (const m of this.states.get(e.model)?.elements.get(e.key)?.meshes ?? []) box.expandByObject(m);
     }
     this.flyTo(box, from, fly);
-    this.flyTo(box, undefined, fly);
   }
 
   /** Moves the camera to a box: its centre in view, far enough that the box fits. */
@@ -580,6 +628,7 @@ export class Viewer {
     let m = this.materials.get(id);
     if (!m) {
       m = make();
+      m.clippingPlanes = this.clippingPlane ? [this.clippingPlane] : null;
       this.materials.set(id, m);
     }
     return m;
@@ -608,7 +657,7 @@ export class Viewer {
       for (const [key, el] of st.elements) {
         const member = st.members.has(key);
         const visible = st.visible && (member || st.mode !== "isolate");
-        const ghosted = !member && st.mode === "ghost";
+        const ghosted = st.translucent.has(key) || (!member && st.mode === "ghost");
         const selected = this.selection.get(st.label)?.has(key) ?? false;
         const hovered = st.label === this.hoverModel && this.hover.has(key);
         const highlight = selected ? SELECT : hovered ? HOVER : null;
@@ -651,11 +700,34 @@ export class Viewer {
     if (this.stale) this.applyNow();
     if (!this.dirty) return;
     this.dirty = false;
+    if (!this.flight) this.fitClipping();
     const t0 = performance.now();
     this.renderer.render(this.scene, this.camera);
     this.lastFrameMs = performance.now() - t0;
     if (this.labels.length) this.placeLabels();
   };
+
+  /**
+   * Passt die Sichtweite (near/far) an die Kamera und alles Gezeichnete an, damit beim Drehen, Zoomen und
+   * Verschieben nichts abgeschnitten wird - auch im weitlaeufigen Bauteilkatalog.
+   */
+  private fitClipping(): void {
+    if (!this.sceneSphere) {
+      const box = new THREE.Box3();
+      for (const st of this.states.values()) if (st.visible) box.expandByObject(st.group);
+      this.sceneSphere = box.isEmpty() ? null : box.getBoundingSphere(new THREE.Sphere());
+    }
+    const s = this.sceneSphere;
+    if (!s) return;
+    const d = this.camera.position.distanceTo(s.center);
+    const far = Math.max(d + s.radius * 1.05, 1);
+    const near = Math.max(Math.min(Math.max(d - s.radius, 0) * 0.5, far / 2000), far / 20000, 0.005);
+    if (Math.abs(this.camera.far - far) > far * 0.01 || Math.abs(this.camera.near - near) > near * 0.05) {
+      this.camera.far = far;
+      this.camera.near = near;
+      this.camera.updateProjectionMatrix();
+    }
+  }
 
   private placeLabels(): void {
     const w = this.canvas.clientWidth;

@@ -5,10 +5,13 @@
 import { api, serverUp, type IngestResult, type ModelSummary } from "./api";
 import { arrived, h, toast } from "./dom";
 import { showOffline } from "./offline";
+import { modelCode } from "./de";
 import type { CatalogItem } from "./catalog";
 import { Parts, unitsOf } from "./parts";
 import { Selection, partId } from "./selection";
 import { startRipples } from "./ripples";
+import * as THREE from "three";
+import { familyColour, LEGEND, partFamily, type MaterialFamily } from "./material-colors";
 import { Viewer, type ModelInfo } from "./viewer";
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -26,7 +29,10 @@ export interface Page {
   /** All elements of all loaded models, with their IFC properties (src/parts.ts). */
   readonly parts: Parts;
   /** Everything the import read for the active model (model.json), fetched on first use and then kept. */
-  model(): Promise<IngestResult>;
+  model(label?: string): Promise<IngestResult>;
+  /** The source-file fingerprint and placement used by the shared viewer. */
+  modelFingerprint(label: string): string | null;
+  modelOffset(label: string): [number, number, number];
   /** Die gemeinsame Auswahl aller Ansichten (3D-Viewer, Tabelle, Infokarte). */
   readonly selection: Selection;
   /** Meldet jede Änderung der Auswahl (die eindeutigen Ids der Bauteile). */
@@ -165,10 +171,58 @@ export async function openPage(): Promise<Page | null> {
   }
   viewer.frame(undefined, undefined, false); // fit every model that is shown
 
+  // --- Materialfarben -----------------------------------------------------------------------------
+  // Jedes Bauteil bekommt die Farbe seiner Materialfamilie (Holz, Beton, Stahl …). Die Originalfarben aus
+  // der IFC-Datei (Revit-Darstellungsfarben ohne Bedeutung) lassen sich in der Legende wieder einschalten.
+  const familyOf = new Map<string, MaterialFamily>();
+  for (const p of parts.parts) {
+    familyOf.set(p.key, partFamily(p));
+  }
+  let materialColours = localStorage.getItem("reuseTwin.materialColours") !== "off";
+  const applyColours = (): void => {
+    const fn = (key: string): THREE.Color | null => {
+      const fam = familyOf.get(key);
+      return materialColours && fam ? familyColour(fam) : null;
+    };
+    for (const m of drawable) viewer.setColors(fn, m.label);
+  };
+  applyColours();
+  if (drawable.length && document.getElementById("viewport")) {
+    const counts = new Map<string, number>();
+    for (const fam of familyOf.values()) counts.set(fam.name, (counts.get(fam.name) ?? 0) + 1);
+    const toggle = h("button", { type: "button", class: "material-legend-toggle" }) as HTMLButtonElement;
+    const items = h("div", { class: "material-legend-items" });
+    for (const fam of LEGEND) {
+      const n = counts.get(fam.name);
+      if (!n) continue;
+      items.append(h("span", { class: "material-legend-item", title: `${n} Bauteile` },
+        h("i", { style: `background:${fam.hex}` }), fam.name));
+    }
+    const box = h("div", { class: "material-legend" }, h("span", { class: "material-legend-title" }, "Material"), items, toggle);
+    const sync = (): void => {
+      toggle.textContent = materialColours ? "IFC-Farben" : "Materialfarben";
+      toggle.title = materialColours
+        ? "Die Originalfarben aus der IFC-Datei zeigen (Revit-Darstellung, ohne Bedeutung)"
+        : "Bauteile wieder nach Material einfärben";
+      box.classList.toggle("off", !materialColours);
+    };
+    toggle.onclick = () => {
+      materialColours = !materialColours;
+      localStorage.setItem("reuseTwin.materialColours", materialColours ? "on" : "off");
+      applyColours();
+      sync();
+    };
+    sync();
+    $("viewport").append(box);
+  }
+
   // The model menu: which model the panels and the API calls talk about. Switching it does not reload the page —
   // all models stay in the 3D view.
   const sel = $<HTMLSelectElement>("model");
-  for (const m of models) sel.append(h("option", { value: m.label }, `${m.file ?? m.label}${m.has_glb ? "" : " (no geometry)"}`));
+  for (const m of models) {
+    sel.append(h("option", { value: m.label, title: m.file ?? m.label },
+      `${modelCode(m.label)} – ${m.file ?? m.label}${m.has_glb ? "" : " (ohne Geometrie)"}`));
+  }
   sel.value = active;
 
   // One switch per model: shown or hidden in the 3D view. Toggling only changes visibility, never loads again.
@@ -219,7 +273,7 @@ export async function openPage(): Promise<Page | null> {
       updateStatus();
     };
     visBox.append(h("label", { class: "model-toggle", title: m.file ?? m.label, "data-model": m.label },
-      box, h("span", {}, m.file ?? m.label)));
+      box, h("span", {}, modelCode(m.label))));
     switches.set(m.label, box);
   }
   updateStatus();
@@ -264,7 +318,9 @@ export async function openPage(): Promise<Page | null> {
     viewer,
     catalog: [],
     setStatus,
-    model: () => fetchModel(active),
+    model: (label = active) => fetchModel(label),
+    modelFingerprint: (label) => summaries.get(label)?.source.sha256 ?? null,
+    modelOffset: (label) => offsets.get(label) ?? [0, 0, 0],
     selection,
     onSelect: (fn) => void listeners.push(fn),
     focusSelection: () => viewer.focus(selection.selectedParts().map((p) => ({ model: p.model, key: p.key }))),

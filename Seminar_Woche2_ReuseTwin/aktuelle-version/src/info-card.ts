@@ -14,9 +14,14 @@ import {
 import type { Part, Parts } from "./parts";
 
 /** Eine Zeile der Infokarte: Bezeichnung, Wert und Belegklasse. */
-type Row = [string, string, "source" | "computed" | "unknown"];
+type Row = [string, string, "source" | "computed" | "inferred" | "unknown"];
+
+/** Diese Abschnitte sind von Anfang an offen; die anderen klappt man bei Bedarf auf. */
+const OPEN_SECTIONS = new Set(["Bauteil", "Geometrie", "Übersicht", "Ausgewählte Bauteile"]);
 
 export class InfoCard {
+  /** Was die Leserin aufgeklappt hat, bleibt beim naechsten Bauteil offen. */
+  private readonly openSections = new Set<string>();
   private readonly root: HTMLElement;
   private readonly head: HTMLElement;
   private readonly body: HTMLElement;
@@ -90,11 +95,10 @@ export class InfoCard {
     const rows: [string, Row[]][] = [
       ["Bauteil", [
         ["Typ", p.type, "source"],
-        ["IFC-Klasse", p.ifcClass, "source"],
-        ["IFC-Modell", `${p.modelCode} – ${p.modelFile}`, "source"],
       ]],
       ["Material", [
-        ["Material", p.materialLabel.label, p.material ? "source" : "unknown"],
+        ["Material", p.materialAssigned ? `${p.materialLabel.label} (von uns zugeordnet)` : p.materialLabel.label,
+          p.material ? "source" : p.materialAssigned ? "inferred" : "unknown"],
         ["Schichten", p.layers.length ? p.layers.map((l) => l.label).join(", ") : MISSING,
           p.layers.length ? "source" : "unknown"],
         ["Gesamtdicke", fmtThickness(p.thickness), p.thickness !== null ? "source" : "unknown"],
@@ -128,6 +132,8 @@ export class InfoCard {
     out.push(this.section("Identifikation", [
       ["Ursprünglicher Name", p.name || MISSING, "source"],
       ["GlobalId", p.globalId, "source"],
+      ["IFC-Klasse", p.ifcClass, "source"],
+      ["IFC-Modell", `${p.modelCode} – ${p.modelFile}`, "source"],
       ["ObjectType", p.objectType ?? MISSING, "source"],
       ["PredefinedType", p.predefinedType ?? MISSING, "source"],
       ["Bauteiltyp", p.type, "source"],
@@ -136,7 +142,8 @@ export class InfoCard {
 
     // Material: der ganze Schichtaufbau mit den Dicken.
     const mat: Row[] = [
-      ["Material", p.materialLabel.label, p.material ? "source" : "unknown"],
+      ["Material", p.materialAssigned ? `${p.materialLabel.label} (von uns zugeordnet)` : p.materialLabel.label,
+          p.material ? "source" : p.materialAssigned ? "inferred" : "unknown"],
       ["Original", p.material ?? MISSING, p.material ? "source" : "unknown"],
       ["Gesamtdicke", fmtThickness(p.thickness), p.thickness !== null ? "source" : "unknown"],
     ];
@@ -219,18 +226,36 @@ export class InfoCard {
     }
   }
 
-  /** Ein Abschnitt der Karte. */
+  /**
+   * Ein Abschnitt der Karte, ein- und ausklappbar. Zeilen ohne Wert („Nicht vorhanden“) stehen nicht einzeln
+   * da, sondern in einer kurzen Sammelzeile am Ende – so bleibt die Karte kurz.
+   */
   private section(title: string, rows: Row[]): HTMLElement {
     const dl = h("dl", { class: "info-list-defs" });
+    const missing: string[] = [];
     for (const [k, v, evidence] of rows) {
+      if (v === MISSING) { missing.push(k); continue; }
       const dot = h("i", {
-        class: `evd ${evidence === "source" ? "ev-source" : evidence === "computed" ? "ev-computed" : "ev-unknown"}`,
+        class: `evd ev-${evidence}`,
         title: evidence === "source" ? "aus der IFC-Datei gelesen"
-          : evidence === "computed" ? "vom Core berechnet" : "in der IFC-Datei nicht vorhanden",
+          : evidence === "computed" ? "vom Core berechnet"
+          : evidence === "inferred" ? "von uns zugeordnet – nicht aus der IFC-Datei" : "in der IFC-Datei nicht vorhanden",
       });
       dl.append(h("dt", {}, k), h("dd", {}, v, v ? dot : ""));
     }
-    return h("section", { class: "info-section" }, h("h4", {}, title), dl);
+    const open = OPEN_SECTIONS.has(title) || this.openSections.has(title);
+    const box = h("details", { class: "info-section" }) as HTMLDetailsElement;
+    box.open = open;
+    box.addEventListener("toggle", () => {
+      if (box.open) this.openSections.add(title);
+      else this.openSections.delete(title);
+    });
+    box.append(h("summary", {}, title), dl);
+    if (missing.length) {
+      box.append(h("p", { class: "info-missing", title: "in der IFC-Datei nicht vorhanden" },
+        `Nicht vorhanden: ${missing.join(", ")}`));
+    }
+    return box;
   }
 
   /** Der Knopf zum Schließen der Karte. */
