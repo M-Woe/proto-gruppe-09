@@ -120,3 +120,25 @@ Der geführte Ablauf hat vorerst keine Bauteil-IDs, daher kann er noch keine Bau
 
 **Wie beeinflussen die Zusatzinfos (Anker, Lösbarkeit, Lager) den Entwurf oder Workflow?**  
 Die Fragen und Begründungen machen die Entwurfsentscheidungen nachvollziehbar. Anker, Lösbarkeit und Lager liefern künftig Kontext für die Wahl konkreter Fundamente und Bauteile; in diesem Schritt bleiben die Listen absichtlich leer und es gibt noch keine technische Bewertung. So kann zuerst die gewünschte Richtung des Entwurfs festgehalten werden, bevor Bestandsdaten zugeordnet werden.
+
+## 14.12.2026 – Studio: Folgen und Downloads im geführten Entwurf
+
+**Was hat gut geklappt?**
+Die Kennzahlen werden aus den ausgewählten IDs, dem Bauteilkatalog und den bestehenden Lösbarkeits- und Ankerregeln abgeleitet. Ein Browser-Test bestätigte sowohl die Kennzahlen und Warnungen mit Testdaten als auch das Markdown-Protokoll und die JSON-Auswahl. Die Downloads enthalten die gewählte Begründung und die verworfenen Optionen; „Neu beginnen“ stellt den ursprünglichen leeren Fortschritt wieder her.
+
+**Was hat nicht geklappt oder war schwierig?**
+Die Bauteil-ID-Listen in `src/guided-steps.json` sind noch leer. Deshalb zeigt der aktuelle Beispieldurchlauf null Bauteile und die JSON-Auswahl enthält noch keine Teile, bis echte Bestands-IDs eingetragen werden. Die Ankerpassung ist eine Annahme aus Typ und Maß und kein Nachweis einer bestehenden IFC-Verbindung.
+
+**Wie beeinflussen die Zusatzinfos (Anker, Lösbarkeit, Lager) den Entwurf oder Workflow?**
+Die Übersicht macht sichtbar, wie viel Bestand eine Auswahl beansprucht und was im Lager verbleibt. Lösbarkeit und Maßprüfung kennzeichnen den Wiederverwendungsaufwand; die Ankerregeln geben einen transparenten ersten Hinweis auf mögliche Anschlüsse. Fehlende IDs und ungeprüfte Maße bleiben als Unsicherheit sichtbar, statt als bestätigte Eignung ausgegeben zu werden.
+
+## 14.12.2026 – Studio: Automatische Wandvorschläge
+
+**Was hat gut geklappt?**
+Die 61 ARC-Wände mit messbarer lokaler Länge konnten zu Zielmaßen in 10-cm-Schritten kombiniert werden. Für beide Zielgrundflächen ließen sich alle vier Seiten mit jeweils unterschiedlichen Wand-IDs innerhalb der ±10-cm-Toleranz belegen. Die geführten Karten zeigen die automatisch vorgeschlagenen Kombinationen zusätzlich zu den bisherigen Optionen.
+
+**Was hat nicht geklappt oder war schwierig?**
+Die IFC-Beziehungen belegen Wandöffnungen, aber keine Fensterfüllungen. Deshalb kann der Vorschlag „mit Öffnung“ keine tatsächlich eingesetzten Fenster bestätigen. Im ST-Modell fehlten messbare Wandlängen; diese Teile können erst berücksichtigt werden, wenn belastbare Maße vorliegen. Die sehr hohen Kombinationszahlen zählen unterschiedliche ID-Sets pro Zielmaß, nicht mögliche räumliche Anordnungen.
+
+**Wie beeinflussen die Zusatzinfos (Anker, Lösbarkeit, Lager) den Entwurf oder Workflow?**
+Lagerverfügbarkeit und bereits verwendete IDs steuern, welche Wände für die nächsten Seiten vorgeschlagen werden. Öffnungsbeziehungen und Lösbarkeitsregeln machen die Folgen der Varianten sichtbar, bleiben aber als Datenhinweise bzw. Annahmen gekennzeichnet. Die Auswahl erleichtert den Entwurf, ersetzt jedoch keine Prüfung von Anschlussdetails, tatsächlichem Einbau oder Tragfähigkeit.

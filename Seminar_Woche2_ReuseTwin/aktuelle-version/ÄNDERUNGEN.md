@@ -152,3 +152,15 @@ Viele Bauteile haben in der IFC-Datei kein Material. Die Gruppe hat festgelegt:
 - Optionen, Begründungen und aktueller Schritt werden im Browser gespeichert und nach erneutem Laden wiederhergestellt. Die Zusammenfassung zeigt alle Entscheidungen; „Neu beginnen“ setzt den Ablauf zurück.
 - Der Umschalter „Geführter Entwurf | Freies Platzieren“ lässt die bestehende 3D-Platzierung unverändert erreichbar. Im geführten Modus sind 3D-Steuerung und Platzieraktionen deaktiviert; im freien Modus wird der bisherige Arbeitsablauf wieder freigegeben.
 - Die Oberfläche nutzt bestehende Theme-Variablen und Studio-spezifische Regeln in `src/student.css`. Es wurden keine Berechnungen, 3D- oder Grundrissfunktionen ergänzt; `src/theme.css` und andere Seiten blieben unverändert.
+
+## 19. Studio: Folgen und Downloads im geführten Entwurf (14.12.2026)
+- Optionskarten zeigen Kennzahlen zu Bauteilanzahl, Lösbarkeit, Passung zu Ankerregeln und neu nötigen Verbindungen. Nicht verfügbare Bauteil-IDs werden rot aufgeführt; bereits in früheren gewählten Schritten verwendete IDs werden gekennzeichnet.
+- Eine Gesamtleiste fasst verwendete Teile, Wiederverwendungsanteil am Lager, nicht lösbare Teile, neue Verbindungen und Restlager zusammen. Werte werden aus dem Bestand und den gewählten IDs berechnet.
+- In der Zusammenfassung können ein Markdown-Protokoll mit gewählten und verworfenen Optionen sowie ein JSON mit Bauteil-ID, Typ, Material, Maßen und Schritt heruntergeladen werden. Fehlende IDs bleiben im JSON mit nicht verfügbaren Metadaten erkennbar.
+- Die Anker-Kennzahl verwendet die angenommenen Typ- und Maßregeln aus `src/anchor-rules.ts`; sie behauptet keine bestätigte IFC-Verbindung. `src/guided-steps.json` und die 3D-Platzierung blieben unverändert.
+
+## 20. Studio: Automatische Wandvorschläge (14.12.2026)
+- Die Größenoptionen enthalten jetzt die Grundflächen Kompakt 3 × 4 m und Großzügig 4 × 5 m. Für Nord/Süd wird die Länge, für Ost/West die Breite verwendet.
+- `src/wall-suggestions.ts` schlägt je Wandseite bis zu drei Kombinationen aus noch nicht verwendeten Lagerwänden vor. Die Ziele sind möglichst viele IFC-Öffnungen, möglichst wenige lange geschlossene Wände und möglichst wenige nicht lösbare Wände; die Längentoleranz beträgt ±10 cm. Die statischen JSON-Optionen bleiben erhalten.
+- Bei 61 ARC-Wänden mit messbarer Länge sind auf allen vier Seiten sowohl 3 × 4 m als auch 4 × 5 m mit unterschiedlichen Bauteilen belegbar. Im geprüften ST-Modell gab es keine Wände mit messbarer Geometrie.
+- Die IFC-Daten belegen Öffnungen über `IfcRelVoidsElement`, aber keinen Fenstereinbau; die Oberfläche nennt die Gruppe deshalb „mit Öffnung“. Die automatische Auswahl ist ein Vorschlag, kein Nachweis einer baulichen oder statischen Eignung.

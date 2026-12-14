@@ -6,12 +6,16 @@
       {
         "name": "Kompakt",
         "beschreibung": "Ein kleiner, materialbewusster Arbeitsraum.",
-        "bauteile": []
+        "bauteile": [],
+        "laenge": 3,
+        "breite": 4
       },
       {
         "name": "Großzügig",
         "beschreibung": "Mehr Platz für Atelierarbeit und Stauraum.",
-        "bauteile": []
+        "bauteile": [],
+        "laenge": 4,
+        "breite": 5
       }
     ]
   },

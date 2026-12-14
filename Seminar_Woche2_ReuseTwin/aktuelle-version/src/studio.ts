@@ -4,6 +4,7 @@ import { failed, openPage } from "./page";
 import { GuidedDesign } from "./guided-design";
 import { StudioWarehouse } from "./studio-warehouse";
 import { StudioPlacement } from "./studio-placement";
+import { isWallPart } from "./wall-suggestions";
 
 type StudioMode = "guided" | "free";
 
@@ -12,7 +13,7 @@ const guidedPanel = document.getElementById("guided-design")!;
 const sheetHint = document.getElementById("sheet-hint")!;
 const frameButton = document.getElementById("frame")!;
 const modeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-studio-mode]"));
-new GuidedDesign(guidedPanel);
+const guidedDesign = new GuidedDesign(guidedPanel);
 let mode: StudioMode = "guided";
 let placement: StudioPlacement | null = null;
 
@@ -41,6 +42,14 @@ setMode("guided");
 openPage().then((page) => {
   if (!page) return;
   const warehouse = new StudioWarehouse(page, document.getElementById("left-top")!);
+  guidedDesign.setInventory(page.parts.parts, warehouse.getAnchorRecords());
+  const wallModels = [...new Set(page.parts.parts.filter(isWallPart).map((part) => part.model))];
+  void Promise.all(wallModels.map(async (model) => ({
+    model,
+    relationships: (await page.model(model)).relationships,
+  })))
+    .then((models) => guidedDesign.setWallRelationships(models))
+    .catch((error: unknown) => guidedDesign.setWallRelationshipError(error));
   const studioPlacement = new StudioPlacement(page, viewport, {
     anchors: warehouse.getAnchorRecords(),
     directionsFor: (record) => warehouse.movableDirections(record),
