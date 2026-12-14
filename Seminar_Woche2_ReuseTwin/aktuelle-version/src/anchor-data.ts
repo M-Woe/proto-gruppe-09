@@ -1,3 +1,6 @@
+import type { Part } from "./parts";
+import { partId } from "./selection";
+
 export type ClassificationStatus =
   | "unclassified"
   | "candidate"
@@ -30,6 +33,41 @@ export interface AnchorRecord {
   connectionStatus: ConnectionStatus;
   connectionEvidence: string;
   updatedAt: string;
+}
+
+export function anchorTypeLabel(type: string): string {
+  if (!type) return "Anker ohne Typ";
+  const code = type.replace(/[_\s-]*ancla(je|jes)\s+met[aá]lic[oa]s?/i, "").trim();
+  return code === type ? type : code ? `Anker ${code}` : "Anker";
+}
+
+export function detectAnchorRecords(
+  parts: Part[],
+  records: AnchorRecord[],
+  modelFingerprint: (model: string) => string | null,
+): AnchorRecord[] {
+  const known = new Set(records.flatMap((record) => [record.root, ...record.components]
+    .map((ref) => partId(ref.model, ref.key))));
+  const added: AnchorRecord[] = [];
+  for (const part of parts) {
+    if (part.type !== "Anker" || known.has(part.id)) continue;
+    const fingerprint = modelFingerprint(part.model);
+    if (!fingerprint) continue;
+    added.push({
+      anchorId: crypto.randomUUID(),
+      root: { model: part.model, fingerprint, key: part.key, globalId: part.globalId },
+      anchorType: part.objectType || part.typeName || part.displayName,
+      components: [],
+      host: null,
+      classificationStatus: "candidate",
+      classificationSource: "IFC-Name",
+      classificationRationale: `Laut IFC-Name ein Anker: „${part.objectType || part.name}"`,
+      connectionStatus: "unknown",
+      connectionEvidence: "",
+      updatedAt: new Date().toISOString(),
+    });
+  }
+  return added.length ? [...records, ...added] : records;
 }
 
 const STORAGE_KEY = "reuseTwin.anchorExplorer.v1";

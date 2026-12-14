@@ -9,11 +9,11 @@ export function showOffline(): void {
   offline = true;
   const el = document.getElementById("offline") as HTMLElement;
   el.replaceChildren(h("div", { class: "card" },
-    h("h3", {}, "The core isn't running"),
-    h("p", {}, "These pages show what the core provides: it reads the IFC files, runs imports and serves the models. ",
-      "Start it together with the pages by running ", h("code", {}, "npm start"), " in the project folder, or on its own with ",
+    h("h3", {}, "Der Datenkern läuft nicht"),
+    h("p", {}, "Der Datenkern liest IFC-Dateien ein, führt Importe aus und stellt die Modelle bereit. ",
+      "Starte ihn zusammen mit den Seiten mit ", h("code", {}, "npm start"), " im Projektordner oder allein mit ",
       h("code", {}, "npm run core"), "."),
-    h("p", { class: "muted" }, "This page reconnects by itself as soon as the core is up.")));
+    h("p", { class: "muted" }, "Diese Seite verbindet sich automatisch erneut, sobald der Datenkern wieder läuft.")));
   el.hidden = false;
   const retry = async () => {
     if (await serverUp()) location.reload();

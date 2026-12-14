@@ -2,7 +2,7 @@
 // Frame / F fits the camera, Esc clears), the status line and the core-down notice. The pages add their own parts.
 // All imported models with geometry live in the same 3D view at once: each is loaded once, into its own group,
 // and the switches next to the model menu show or hide it — the geometry is never loaded again.
-import { api, serverUp, type IngestResult, type ModelSummary } from "./api";
+import { api, labelGlbStatus, serverUp, type IngestResult, type ModelSummary } from "./api";
 import { arrived, h, toast } from "./dom";
 import { showOffline } from "./offline";
 import { modelCode } from "./de";
@@ -86,13 +86,15 @@ function worldCentre(model: IngestResult, keys: Set<string>): [number, number, n
 
 /** Opens the model named in ?model= (or the first one); null when the core is down or there are no models yet. */
 export async function openPage(): Promise<Page | null> {
-  startRipples($<HTMLCanvasElement>("ripples"), $("viewport"));
+  if (!document.body.classList.contains("student-studio")) {
+    startRipples($<HTMLCanvasElement>("ripples"), $("viewport"));
+  }
   if (!(await serverUp())) return showOffline(), null;
   const models = await api.models();
   if (!models.length) {
-    setStatus("No models yet — import an IFC file first");
-    $("viewport").append(h("div", { class: "stage-empty" }, h("strong", {}, "No models yet"),
-      h("span", {}, "Import an IFC file on the ", h("a", { href: "/import.html" }, "Import"), " page.")));
+    setStatus("Noch keine Modelle vorhanden – importiere zuerst eine IFC-Datei.");
+    $("viewport").append(h("div", { class: "stage-empty" }, h("strong", {}, "Noch keine Modelle vorhanden"),
+      h("span", {}, "Importiere eine IFC-Datei auf der Seite ", h("a", { href: "/import.html" }, "IFC-Import"), ".")));
     return null;
   }
   const wanted = new URLSearchParams(location.search).get("model");
@@ -108,13 +110,13 @@ export async function openPage(): Promise<Page | null> {
   const keysOf = new Map<string, string[]>();
   await arrived();
   for (const m of drawable) {
-    setStatus(`Loading ${m.file ?? m.label}…`);
+    setStatus(`${m.file ?? m.label} wird geladen …`);
     keysOf.set(m.label, await viewer.load(api.glbUrl(m.label), m.label));
   }
   if (!drawable.length) {
     const summary = summaries.get(active)!;
-    $("viewport").append(h("div", { class: "stage-empty" }, h("strong", {}, "No 3D view"),
-      h("span", {}, `geometry.glb ${summary.glb.status}${summary.glb.detail ? `: ${summary.glb.detail}` : ""}`)));
+    $("viewport").append(h("div", { class: "stage-empty" }, h("strong", {}, "Keine 3D-Ansicht"),
+      h("span", {}, `3D-Geometrie: ${labelGlbStatus(summary.glb.status)}${summary.glb.detail ? `: ${summary.glb.detail}` : ""}`)));
   }
   viewer.setActiveModel(active);
 
@@ -266,7 +268,7 @@ export async function openPage(): Promise<Page | null> {
     if (!m.has_glb) continue;
     const box = h("input", { type: "checkbox" }) as HTMLInputElement;
     box.checked = true;
-    box.setAttribute("aria-label", `Show ${m.file ?? m.label} in the 3D view`);
+    box.setAttribute("aria-label", `${m.file ?? m.label} in der 3D-Ansicht anzeigen`);
     box.onchange = () => {
       viewer.setModelVisible(m.label, box.checked);
       markSwitch(m.label, box.checked);
@@ -343,7 +345,7 @@ export async function openPage(): Promise<Page | null> {
 export function failed(e: unknown): void {
   void serverUp().then((up) => {
     if (!up) return showOffline();
-    setStatus(`Failed to start: ${(e as Error).message}`, true);
+    setStatus(`Start fehlgeschlagen: ${(e as Error).message}`, true);
     toast((e as Error).message, true);
   });
 }

@@ -71,6 +71,81 @@ function convexHull(points: [number, number][]): [number, number][] {
   return lower.concat(upper);
 }
 
+export interface PlanEdgeMeasurement {
+  angleDeg: number;
+  length: number;
+}
+
+export function measurePlanEdge(meshes: Iterable<THREE.Mesh>): PlanEdgeMeasurement | null {
+  const points: [number, number][] = [];
+  const seen = new Set<string>();
+  const vertex = new THREE.Vector3();
+  for (const mesh of meshes) {
+    mesh.updateWorldMatrix(true, false);
+    const position = mesh.geometry.getAttribute("position");
+    for (let i = 0; i < position.count; i++) {
+      vertex.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+      const key = `${Math.round(vertex.x * 100000)},${Math.round(vertex.z * 100000)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      points.push([vertex.x, vertex.z]);
+    }
+  }
+  if (points.length < 2) return null;
+  const hull = convexHull(points);
+  let longest: PlanEdgeMeasurement | null = null;
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i];
+    const b = hull[(i + 1) % hull.length];
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const length = Math.hypot(dx, dz);
+    if (length <= 1e-5 || (longest && length <= longest.length)) continue;
+    longest = { angleDeg: THREE.MathUtils.radToDeg(Math.atan2(dz, dx)), length };
+  }
+  return longest;
+}
+
+export function measureEdgeInPlane(
+  meshes: Iterable<THREE.Mesh>,
+  normal: THREE.Vector3,
+  referenceAxis: THREE.Vector3,
+): PlanEdgeMeasurement | null {
+  const tangent = referenceAxis.clone().projectOnPlane(normal);
+  if (tangent.lengthSq() < 1e-8) return null;
+  tangent.normalize();
+  const bitangent = tangent.clone().cross(normal).normalize();
+  const points: [number, number][] = [];
+  const seen = new Set<string>();
+  const vertex = new THREE.Vector3();
+  for (const mesh of meshes) {
+    mesh.updateWorldMatrix(true, false);
+    const position = mesh.geometry.getAttribute("position");
+    for (let i = 0; i < position.count; i++) {
+      vertex.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+      const x = vertex.dot(tangent);
+      const y = vertex.dot(bitangent);
+      const key = `${Math.round(x * 100000)},${Math.round(y * 100000)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      points.push([x, y]);
+    }
+  }
+  if (points.length < 2) return null;
+  const hull = convexHull(points);
+  let longest: PlanEdgeMeasurement | null = null;
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i];
+    const b = hull[(i + 1) % hull.length];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const length = Math.hypot(dx, dy);
+    if (length <= 1e-5 || (longest && length <= longest.length)) continue;
+    longest = { angleDeg: THREE.MathUtils.radToDeg(Math.atan2(dy, dx)), length };
+  }
+  return longest;
+}
+
 export interface PickEvent {
   key: string | null;
   double: boolean;
@@ -348,6 +423,74 @@ export class Viewer {
       out.set(st.label, perModel);
     }
     return out;
+  }
+
+  elementPlanEdges(keysByModel?: Map<string, ReadonlySet<string>>): Map<string, Map<string, PlanEdgeMeasurement>> {
+    this.scene.updateMatrixWorld(true);
+    const out = new Map<string, Map<string, PlanEdgeMeasurement>>();
+    for (const st of this.states.values()) {
+      const perModel = new Map<string, PlanEdgeMeasurement>();
+      for (const [key, element] of st.elements) {
+        if (keysByModel && !keysByModel.get(st.label)?.has(key)) continue;
+        const measurement = measurePlanEdge(element.meshes);
+        if (measurement) perModel.set(key, measurement);
+      }
+      out.set(st.label, perModel);
+    }
+    return out;
+  }
+
+  /** Clone selected IFC meshes into a new group relative to a world-space origin.
+   *  Geometry is shared read-only; materials are copied so later view changes do not affect the clone. */
+  cloneElements(
+    references: readonly { model: string; key: string }[],
+    origin: THREE.Vector3,
+  ): THREE.Group {
+    this.scene.updateMatrixWorld(true);
+    const group = new THREE.Group();
+    const originMatrix = new THREE.Matrix4().makeTranslation(-origin.x, -origin.y, -origin.z);
+    const materials = new Map<THREE.Material, THREE.Material>();
+    const seen = new Set<string>();
+    let meshCount = 0;
+    for (const reference of references) {
+      const identity = `${reference.model}\0${reference.key}`;
+      if (seen.has(identity)) continue;
+      seen.add(identity);
+      const state = this.states.get(reference.model);
+      const element = state?.elements.get(reference.key);
+      if (!state || !element) continue;
+      const colour = state.colorOf(reference.key);
+      for (let i = 0; i < element.meshes.length; i++) {
+        const mesh = element.meshes[i];
+        const clone = mesh.clone(false);
+        clone.visible = true;
+        clone.renderOrder = 0;
+        clone.matrixAutoUpdate = false;
+        clone.matrix.copy(originMatrix).multiply(mesh.matrixWorld);
+        clone.matrixWorldNeedsUpdate = true;
+        const cloneMaterial = (material: THREE.Material): THREE.Material => {
+          let copy = materials.get(material);
+          if (!copy) {
+            copy = material.clone();
+            copy.transparent = false;
+            copy.opacity = 1;
+            copy.depthWrite = true;
+            copy.needsUpdate = true;
+            materials.set(material, copy);
+          }
+          return copy;
+        };
+        const material = colour ? this.solid(colour) : element.source[i];
+        clone.material = Array.isArray(mesh.material)
+          ? mesh.material.map(() => cloneMaterial(material))
+          : cloneMaterial(material);
+        clone.userData.reuseTwinOwnedMaterials = true;
+        group.add(clone);
+        meshCount++;
+      }
+    }
+    if (!meshCount) throw new Error("Für das Bauteil ist keine kopierbare 3D-Geometrie vorhanden.");
+    return group;
   }
 
   /**

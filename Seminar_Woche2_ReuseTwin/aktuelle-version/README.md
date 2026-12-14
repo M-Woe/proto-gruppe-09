@@ -9,9 +9,9 @@ in real building models. This folder has three pages:
 
 | Page | What is there | What you do |
 |---|---|---|
-| **Import** | Drop an IFC file: it is read on this computer into a model with 3D geometry and an audit. | Use it as it is. |
-| **Inventory** | The model in 3D (click an element to select it), three empty bubbles, and a chat. | Fill the bubbles with the information you find useful. |
-| **Studio** | The model on a blank sheet, one empty bubble, and a chat. | Experiment. |
+| **IFC-Import** | Drop an IFC file: it is read on this computer into a model with 3D geometry and an audit. | Use it as it is. |
+| **Inventar** | The model in 3D, a parts catalog and table, and the anchor explorer. | Inspect the building and its parts. |
+| **Studio** | The parts warehouse and anchors beside the model. | Plan with the available parts. |
 
 The **core** (folder `core/`) reads IFC files and serves what it read. It is compiled and not for editing; your
 code talks to it only through its HTTP API (`/api/…`).
@@ -24,8 +24,6 @@ Install, once per computer:
 2. [Python](https://www.python.org/downloads/) **3.13** (any 3.13.x — the core is compiled for exactly that version).
    On Windows, tick "Add python.exe to PATH" in the installer — or, with the Python install manager, run
    `py install 3.13` in a terminal.
-3. For the chat (optional): [Ollama](https://ollama.com), then in a terminal `ollama pull qwen3:1.7b` (1.4 GB).
-
 You can skip 1 and 2: when Node.js or Python 3.13 is missing, the start file offers to install it — on Windows with
 winget (Node.js asks for administrator rights), on macOS with Homebrew if you have it, otherwise with the official
 installers from nodejs.org and python.org (macOS asks for your password).
@@ -61,10 +59,10 @@ npm start
 
 | File | What it does |
 |---|---|
-| `src/inventory.ts` | The Inventory page — **your bubbles** (`slots.leftTop`, `slots.rightTop`, `slots.rightBottom`). |
+| `src/inventory.ts` | The Inventar page — **your panels** (catalog, parts table and anchor explorer). |
 | `src/studio.ts` | The Studio page — **your sheet**. |
 | `src/page.ts` | Shared by both: model menu, 3D view, click and hover, Frame (F), Esc. |
-| `src/chat.ts` | The chat with the local model. |
+| `src/chat.ts` | Retained legacy chat module; it is not imported by the pages. |
 | `src/api.ts`, `src/api.gen.ts` | Calls to the core and their types (generated; `npm run gen:api` while the core runs). |
 | `src/viewer.ts` | The three.js view: `setSelection`, `setHover`, `setColors`, `setDisplay`, `frame`, `onPick`. |
 | `src/dom.ts` | `h(tag, props, ...children)` builds elements. |
@@ -91,16 +89,7 @@ says (**source**) or what the import computed from the geometry — bounding box
 1. **Show how each value is known.** Source, computed — and when *you* compute something (a count, a sum, a class),
    say so and show what it is based on.
 2. **Unknown stays visible.** Do not drop, fill or guess missing values; count them and show them.
-3. **The chat's answers are generated.** The model sees only the conversation and can be wrong. Never present its
-   answers as data from the IFC.
-
 The IFC files you get in this course are third-party models: do not share them outside the course.
-
-## The chat
-
-`qwen3:1.7b`, running on your computer through Ollama. It sees only what is written in the conversation — not the
-model, the selection or the screen. What it should know, and whether it may do anything in the viewer, is yours to
-design (`src/chat.ts`). Another Ollama model: change `MODEL` there.
 
 ## Der 3D-Bauteilkatalog (Etappe 1)
 
@@ -162,7 +151,7 @@ Die Katalogansicht verändert keine IFC-Daten oder ursprünglichen Weltkoordinat
 
 Das linke Panel der Inventory-Seite ist der Anker-Explorer: Ankerauswahl, eigene 3D-Detailansicht mit
 Komponentenliste, lokaler Explosion, Schnittebene und vier zuschaltbaren Analyseebenen (Einschränkungen,
-Bewegungsfreiheitsgrade, Anschlüsse, Demontagerichtungen). Der Chat sitzt eingeklappt darunter.
+Bewegungsfreiheitsgrade, Anschlüsse, Demontagerichtungen).
 
 | Datei | Was |
 |---|---|
@@ -174,3 +163,9 @@ Bewegungsfreiheitsgrade, Anschlüsse, Demontagerichtungen). Der Chat sitzt einge
 Die Analyse zeigt IFC-Daten und geometrisch berechnete Beobachtungen getrennt. Geometrischer Kontakt gilt nicht als
 Nachweis einer mechanischen Verbindung. Mechanische Freiheitsgrade oder eine gesicherte Demontage werden ohne
 entsprechende Daten nicht behauptet.
+
+## Studio: Bauteillager
+
+Das Studio zeigt das Bauteillager mit Lösbarkeitsannahmen und den erfassten Ankern. Die Lageransicht teilt sich
+die Bauteilgruppen mit dem Inventar; Anker und erlaubte geometrische Richtungen werden aus dem Anker-Explorer
+übernommen.

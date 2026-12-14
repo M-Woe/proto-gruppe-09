@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Import · Reuse Twin</title>
+    <title>IFC-Import · Reuse Twin</title>
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="stylesheet" href="/src/theme.css" />
     <script src="/theme.js"></script>
@@ -11,74 +11,74 @@
   </head>
   <body class="shell import">
     <header class="shell-top">
-      <nav class="shell-tabs" aria-label="Pages">
-        <a href="/import.html" class="active" id="tab-import">Import</a>
-        <a href="/" id="tab-inventory">Inventory</a>
+      <nav class="shell-tabs" aria-label="Seiten">
+        <a href="/import.html" class="active" id="tab-import">IFC-Import</a>
+        <a href="/" id="tab-inventory">Inventar</a>
         <a href="/studio.html" id="tab-studio">Studio</a>
       </nav>
       <div class="shell-title">
-        <strong>Import IFC</strong>
-        <span>Read on this computer into a traceable model; nothing leaves it</span>
+        <strong>IFC importieren</strong>
+        <span>Die Datei wird nachvollziehbar auf diesem Rechner eingelesen und nicht übertragen.</span>
       </div>
       <div class="shell-controls"></div>
-      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch light / dark mode"></button>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Helles und dunkles Design umschalten"></button>
     </header>
 
-    <!-- Left: the model shown in the preview -->
+    <!-- Links: das Modell in der Vorschau -->
     <aside class="shell-left side-stack">
       <div class="card" id="model-card">
-        <h2 class="section-title">Model</h2>
-        <div id="model-facts"><p class="left-note">No model yet.</p></div>
-        <a id="open-inventory" class="button" href="/" hidden>Open inventory →</a>
+        <h2 class="section-title">Modell</h2>
+        <div id="model-facts"><p class="left-note">Noch kein Modell geladen.</p></div>
+        <a id="open-inventory" class="button" href="/" hidden>Inventar öffnen →</a>
       </div>
       <div class="card">
-        <h2 class="section-title">What import does</h2>
-        <p class="left-note">Reads the IFC file (elements, properties, materials, spatial structure), tessellates the 3D
-          geometry and audits what the file says — without repairing it. Values stay as the source has them; every
-          later step names its evidence.</p>
-        <p class="left-note">The same file imported again is opened without re-processing.</p>
+        <h2 class="section-title">Was der Import macht</h2>
+        <p class="left-note">Liest die IFC-Datei (Elemente, Eigenschaften, Materialien und räumliche Struktur), erzeugt
+          daraus die 3D-Geometrie und prüft die Angaben der Datei, ohne sie zu reparieren. Werte bleiben unverändert;
+          spätere Schritte kennzeichnen ihre jeweilige Quelle.</p>
+        <p class="left-note">Wird dieselbe Datei erneut importiert, öffnet sich das vorhandene Modell ohne erneute Verarbeitung.</p>
       </div>
     </aside>
 
-    <!-- Centre: the chosen model as cubes, over the dot grid (drop an IFC anywhere here too) -->
+    <!-- Mitte: das ausgewählte Modell als Würfel auf dem Punktraster (IFC-Datei hier ablegen) -->
     <main class="shell-center" id="stage">
       <canvas class="ripples" id="ripples"></canvas>
       <canvas class="stage-canvas" id="voxels"></canvas>
       <div id="stage-empty" class="stage-empty">
-        <strong>No model yet</strong>
-        <span>Drop an IFC file here or use Import IFC on the right.</span>
+        <strong>Noch kein Modell geladen</strong>
+        <span>Lege hier eine IFC-Datei ab oder starte rechts den IFC-Import.</span>
       </div>
-      <div id="stage-busy" class="stage-busy floating" hidden><span class="dot busy"></span><span id="stage-busy-text">Building the preview…</span></div>
+      <div id="stage-busy" class="stage-busy floating" hidden><span class="dot busy"></span><span id="stage-busy-text">Vorschau wird erstellt …</span></div>
       <div id="stage-caption" class="stage-caption floating" hidden>
         <strong id="caption-name">—</strong>
         <span id="caption-meta"></span>
       </div>
-      <div id="drop-overlay" class="drop-overlay" hidden><span>Drop to import</span></div>
+      <div id="drop-overlay" class="drop-overlay" hidden><span>Zum Importieren ablegen</span></div>
     </main>
 
-    <!-- Right: import, then the imported models -->
+    <!-- Rechts: Import und bereits importierte Modelle -->
     <aside class="shell-right side-stack">
       <div id="dropzone" class="card dropzone" role="button" tabindex="0">
-        <strong>Import IFC</strong>
-        <span class="hint">Drop an .ifc file here (or on the preview), or choose one</span>
-        <button id="browse" type="button">Choose File…</button>
+        <strong>IFC importieren</strong>
+        <span class="hint">Lege hier (oder auf der Vorschau) eine .ifc-Datei ab oder wähle eine aus.</span>
+        <button id="browse" type="button">Datei auswählen …</button>
         <input id="import-file" type="file" accept=".ifc" hidden />
       </div>
       <div id="job" class="card job" hidden></div>
       <div class="card">
-        <h2 class="section-title">Imported models</h2>
-        <div id="models-empty">Nothing imported yet.</div>
+        <h2 class="section-title">Importierte Modelle</h2>
+        <div id="models-empty">Noch keine Modelle importiert.</div>
         <div id="models"></div>
       </div>
     </aside>
 
     <footer class="shell-bottom">
-      <span class="shell-label">Import</span>
+      <span class="shell-label">IFC-Import</span>
       <span id="status" role="status"></span>
       <span class="spacer"></span>
-      <span title="The preview draws the GLB's surfaces as cubes: a picture of the geometry, nothing is counted or classified">Preview: geometry as cubes, IFC surface colours</span>
+      <span title="Die Vorschau stellt die Oberflächen der GLB-Datei als Würfel dar: eine Visualisierung der Geometrie, keine Zählung oder Klassifizierung.">Vorschau: Geometrie als Würfel, IFC-Oberflächenfarben</span>
     </footer>
-    <div id="offline" role="alertdialog" aria-label="Server not running" hidden></div>
+    <div id="offline" role="alertdialog" aria-label="Datenkern nicht erreichbar" hidden></div>
     <div id="toast" role="status"></div>
     <script type="module" src="/src/importer.ts"></script>
   </body>

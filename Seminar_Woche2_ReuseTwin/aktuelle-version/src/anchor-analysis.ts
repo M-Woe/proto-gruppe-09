@@ -43,6 +43,22 @@ interface DirectionResult {
   contacts: SceneElement[];
 }
 
+export interface MovableDirection {
+  label: string;
+  vector: [number, number, number];
+}
+
+export interface AnchorConnectionDirection extends MovableDirection {
+  allowed: boolean;
+  blockedBy: string[];
+}
+
+export interface GeometricAnchorNeighbor {
+  partId: string;
+  name: string;
+  relation: "overlap" | "touch";
+}
+
 interface LocalFrame {
   axes: THREE.Vector3[];
   origin: THREE.Vector3;
@@ -154,6 +170,10 @@ function vectorFromAxis(axis: [number, number, number]): THREE.Vector3 {
   return vector.lengthSq() > 1e-10 ? vector.normalize() : new THREE.Vector3();
 }
 
+function directionLabel(direction: DirectionResult): string {
+  return `${direction.axisName}${direction.sign > 0 ? "+" : "−"}`;
+}
+
 export class AnchorAnalysisPanel {
   private readonly root: HTMLElement;
   private readonly layerInputs = new Map<Layer, HTMLInputElement>();
@@ -226,6 +246,59 @@ export class AnchorAnalysisPanel {
     this.clearOverlay();
   }
 
+  async movableDirections(record: AnchorRecord): Promise<MovableDirection[] | null> {
+    const directions = await this.connectionDirections(record);
+    return directions?.filter((direction) => direction.allowed)
+      .map(({ label, vector }) => ({ label, vector })) ?? null;
+  }
+
+  async connectionDirections(record: AnchorRecord): Promise<AnchorConnectionDirection[] | null> {
+    if (this.staleReference(record)) return null;
+
+    const scene = await this.getScene(record);
+    const target = scene.byId.get(id(record.root));
+    if (!target) return null;
+    const frame = this.localFrame(scene, record, record.root);
+    return this.directionResults(scene, target, frame.axes)
+      .map((direction) => ({
+        label: directionLabel(direction),
+        vector: [direction.direction.x, direction.direction.y, direction.direction.z],
+        allowed: !direction.contacts.length,
+        blockedBy: direction.contacts.map((contact) => contact.name),
+      }));
+  }
+
+  async geometricNeighbors(record: AnchorRecord): Promise<GeometricAnchorNeighbor[] | null> {
+    if (this.staleReference(record)) return null;
+    const scene = await this.getScene(record);
+    const anchor = scene.byId.get(id(record.root));
+    if (!anchor) return null;
+
+    const minimum = [Infinity, Infinity, Infinity];
+    const maximum = [-Infinity, -Infinity, -Infinity];
+    for (const element of scene.elements) {
+      for (let axis = 0; axis < 3; axis++) {
+        minimum[axis] = Math.min(minimum[axis], element.bounds.min[axis]);
+        maximum[axis] = Math.max(maximum[axis], element.bounds.max[axis]);
+      }
+    }
+    const sceneSpan = Math.hypot(
+      maximum[0] - minimum[0],
+      maximum[1] - minimum[1],
+      maximum[2] - minimum[2],
+    );
+    const tolerance = Math.max(0.001, sceneSpan * 0.000001);
+    return scene.elements.flatMap((element) => {
+      if (id(element.ref) === id(anchor.ref)) return [];
+      const relation = aabbRelation(anchor.bounds, element.bounds, tolerance);
+      return relation ? [{
+        partId: id(element.ref),
+        name: element.name,
+        relation,
+      }] : [];
+    });
+  }
+
   setViewerReady(): void {
     this.viewerReady = true;
     void this.refresh();
@@ -269,6 +342,14 @@ export class AnchorAnalysisPanel {
     return [...this.layerInputs.values()].some((input) => input.checked);
   }
 
+  private staleReference(record: AnchorRecord): IfcReference | undefined {
+    return [record.root, ...record.components, ...(record.host ? [record.host] : [])]
+      .find((ref) => {
+        const fingerprint = this.page.modelFingerprint(ref.model);
+        return !fingerprint || fingerprint !== ref.fingerprint;
+      });
+  }
+
   private async refresh(): Promise<void> {
     const generation = ++this.generation;
     this.clearOverlay();
@@ -285,11 +366,7 @@ export class AnchorAnalysisPanel {
       this.output.textContent = "Die Detailgeometrie ist noch nicht verfügbar; Analysevisualisierungen sind derzeit nicht möglich.";
       return;
     }
-    const stale = [this.record.root, ...this.record.components, ...(this.record.host ? [this.record.host] : [])]
-      .find((ref) => {
-        const fingerprint = this.page.modelFingerprint(ref.model);
-        return !fingerprint || fingerprint !== ref.fingerprint;
-      });
+    const stale = this.staleReference(this.record);
     if (stale) {
       this.output.textContent = `Analyse gesperrt: Der IFC-Fingerabdruck von Modell ${stale.model} stimmt nicht mehr mit der gespeicherten Zuordnung überein.`;
       return;
@@ -301,7 +378,7 @@ export class AnchorAnalysisPanel {
       const target = this.targets[this.targetIndex];
       const targetElement = target ? scene.byId.get(id(target)) : undefined;
       if (!target || !targetElement) {
-        this.output.textContent = "Für das ausgewählte Element ist keine gültige IFC-Geometrie mit Bounding-Box verfügbar. Ergebnisse: Nicht bestimmbar.";
+        this.output.textContent = "Für das ausgewählte Element ist keine gültige IFC-Geometrie mit Hüllbox verfügbar. Ergebnisse: Nicht bestimmbar.";
         return;
       }
       const frame = this.localFrame(scene, this.record, target);
@@ -447,12 +524,12 @@ export class AnchorAnalysisPanel {
     const element = scene.byId.get(id(record.root)) ?? scene.byId.get(id(target));
     const origin = element ? boundsCentre(element.bounds) : new THREE.Vector3();
     if (!sourceFrame) {
-      return { axes: worldAxes.map((axis) => axis.clone()), origin, description: "Viewer-Weltachsen (Y-up); IFC-Elementachsen nicht verfügbar" };
+      return { axes: worldAxes.map((axis) => axis.clone()), origin, description: "Weltachsen der Ansicht (Y-Achse nach oben); IFC-Elementachsen nicht verfügbar" };
     }
     return {
       axes: [sourceFrame.axes.x, sourceFrame.axes.y, sourceFrame.axes.z].map(vectorFromAxis),
       origin,
-      description: rootFrame ? "Lokale Achsen des übergeordneten Ankerelements" : "Lokale Achsen des ausgewählten Elements (Fallback)",
+      description: rootFrame ? "Lokale Achsen des übergeordneten Ankerelements" : "Lokale Achsen des ausgewählten Elements (Ersatz)",
     };
   }
 
@@ -547,7 +624,7 @@ export class AnchorAnalysisPanel {
       `${overlaps.length} Überschneidung(en) der Hüllboxen, ${touches.length} Berührung(en). Toleranz: ${tolerance.toLocaleString("de-DE", { maximumFractionDigits: 3 })} m.`,
       details,
       h("p", { class: "anchor-analysis-note" },
-        `Geprüfte Modelle: ${scene.modelLabels.join(", ") || "keine"}. Hüllboxen sind Näherungen; sie belegen weder Kontaktflächen noch mechanische Verbindungen. ${scene.missingBounds ? `${scene.missingBounds} Geometrieelement(e) ohne Bounding-Box blieben unberücksichtigt.` : ""}`));
+        `Geprüfte Modelle: ${scene.modelLabels.join(", ") || "keine"}. Hüllboxen sind Näherungen; sie belegen weder Kontaktflächen noch mechanische Verbindungen. ${scene.missingBounds ? `${scene.missingBounds} Geometrieelement(e) ohne Hüllbox blieben unberücksichtigt.` : ""}`));
   }
 
   private renderDegrees(
@@ -586,7 +663,7 @@ export class AnchorAnalysisPanel {
     };
     const free: string[] = [];
     const rows = directions.map((direction) => {
-      const label = `${direction.axisName}${direction.sign > 0 ? "+" : "−"}`;
+      const label = directionLabel(direction);
       if (!direction.contacts.length) free.push(label);
       return h("li", { class: direction.contacts.length ? "dof-blocked" : "dof-free" },
         h("strong", {}, label), " ",
@@ -647,7 +724,7 @@ export class AnchorAnalysisPanel {
         `Funktion (manuell): ${ref.role || "Nicht festgelegt"} · Material (IFC): ${material} · ${dimensions}`,
         h("br"),
         centre
-          ? `Mittelpunkt der Hüllbox (berechnet, Viewer m): ${this.coordinates(centre)}`
+          ? `Mittelpunkt der Hüllbox (berechnet, Ansichtskoordinaten in m): ${this.coordinates(centre)}`
           : "Position: Nicht vorhanden",
     );
     });
@@ -679,7 +756,7 @@ export class AnchorAnalysisPanel {
           ? `L ${this.measure(part.length)} · B ${this.measure(part.width)} · H ${this.measure(part.height)}`
           : "Nicht vorhanden"}`,
         h("br"),
-        `Mittelpunkt der Hüllbox (berechnet, Viewer m): ${this.coordinates(centre)}`);
+        `Mittelpunkt der Hüllbox (berechnet, Ansichtskoordinaten in m): ${this.coordinates(centre)}`);
     });
     const details: HTMLElement[] = [];
     if (componentItems.length) {
@@ -700,7 +777,7 @@ export class AnchorAnalysisPanel {
       details.push(h("h5", {}, "Geometrisch verfügbare IFC-Beziehungspartner"),
         participantItems.length
           ? h("ul", { class: "anchor-analysis-list" }, ...participantItems)
-          : h("p", {}, "Für die Beziehungspartner ist keine gültige Geometrie-Bounding-Box vorhanden."));
+          : h("p", {}, "Für die Beziehungspartner ist keine gültige Hüllbox vorhanden."));
     }
     return this.resultSection("Anschlüsse", "IFC-Daten / manuelle Zuordnung",
       `${record.components.length} manuell zugeordnete Komponente(n), ${relationships.length} passende IFC-Verbindungsbeziehung(en). Eine IFC-Beziehung ist hier keine automatische mechanische Bestätigung.`,
@@ -759,7 +836,7 @@ export class AnchorAnalysisPanel {
       `Ziel: ${targetName} · ${frame.description}. Geprüft wird ein gerader Verschiebeweg durch die sichtbaren bzw. der Baugruppe zugeordneten Modelle.`,
       h("div", {}, h("ul", { class: "anchor-analysis-list" }, ...rows), dependencySummary),
       h("p", { class: "anchor-analysis-note" },
-        `Ein freier Weg bedeutet nicht, dass die Bewegung mechanisch möglich, sicher oder tatsächlich demontierbar ist. ${scene.missingBounds ? `${scene.missingBounds} Geometrieelement(e) ohne Bounding-Box blieben unberücksichtigt.` : ""} Die IFC-Beziehungen werden separat unter „Anschlüsse“ angezeigt; sie begründen keine gesicherte Reihenfolge.`));
+        `Ein freier Weg bedeutet nicht, dass die Bewegung mechanisch möglich, sicher oder tatsächlich demontierbar ist. ${scene.missingBounds ? `${scene.missingBounds} Geometrieelement(e) ohne Hüllbox blieben unberücksichtigt.` : ""} Die IFC-Beziehungen werden separat unter „Anschlüsse“ angezeigt; sie begründen keine gesicherte Reihenfolge.`));
   }
 
   private directionState(result: DirectionResult): string {

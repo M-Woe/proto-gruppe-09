@@ -1,0 +1,114 @@
+[
+  {
+    "titel": "Größe",
+    "frage": "Wie groß soll das Tiny-House-Atelier werden?",
+    "optionen": [
+      {
+        "name": "Kompakt",
+        "beschreibung": "Ein kleiner, materialbewusster Arbeitsraum.",
+        "bauteile": []
+      },
+      {
+        "name": "Großzügig",
+        "beschreibung": "Mehr Platz für Atelierarbeit und Stauraum.",
+        "bauteile": []
+      }
+    ]
+  },
+  {
+    "titel": "Fundamente",
+    "frage": "Wie möchtest du die Fundamente anordnen?",
+    "optionen": [
+      {
+        "name": "Vier Eckfundamente",
+        "beschreibung": "Ein Fundament an jeder Gebäudeecke.",
+        "bauteile": []
+      },
+      {
+        "name": "Fundamente entlang der Außenkanten",
+        "beschreibung": "Mehr Auflager entlang der Gebäudeseiten.",
+        "bauteile": []
+      }
+    ]
+  },
+  {
+    "titel": "Wände Nord",
+    "frage": "Wie soll die Nordseite gestaltet werden?",
+    "optionen": [
+      {
+        "name": "Geschlossene Wand",
+        "beschreibung": "Eine weitgehend geschlossene Nordseite.",
+        "bauteile": []
+      },
+      {
+        "name": "Wand mit Öffnung",
+        "beschreibung": "Eine Öffnung für Licht oder Zugang vorsehen.",
+        "bauteile": []
+      }
+    ]
+  },
+  {
+    "titel": "Wände Ost",
+    "frage": "Wie soll die Ostseite gestaltet werden?",
+    "optionen": [
+      {
+        "name": "Geschlossene Wand",
+        "beschreibung": "Eine weitgehend geschlossene Ostseite.",
+        "bauteile": []
+      },
+      {
+        "name": "Wand mit Öffnung",
+        "beschreibung": "Eine Öffnung für Licht oder Zugang vorsehen.",
+        "bauteile": []
+      }
+    ]
+  },
+  {
+    "titel": "Wände Süd",
+    "frage": "Wie soll die Südseite gestaltet werden?",
+    "optionen": [
+      {
+        "name": "Geschlossene Wand",
+        "beschreibung": "Eine weitgehend geschlossene Südseite.",
+        "bauteile": []
+      },
+      {
+        "name": "Wand mit Öffnung",
+        "beschreibung": "Eine Öffnung für Licht oder Zugang vorsehen.",
+        "bauteile": []
+      }
+    ]
+  },
+  {
+    "titel": "Wände West",
+    "frage": "Wie soll die Westseite gestaltet werden?",
+    "optionen": [
+      {
+        "name": "Geschlossene Wand",
+        "beschreibung": "Eine weitgehend geschlossene Westseite.",
+        "bauteile": []
+      },
+      {
+        "name": "Wand mit Öffnung",
+        "beschreibung": "Eine Öffnung für Licht oder Zugang vorsehen.",
+        "bauteile": []
+      }
+    ]
+  },
+  {
+    "titel": "Dach",
+    "frage": "Welche Dachform möchtest du vorsehen?",
+    "optionen": [
+      {
+        "name": "Flachdach",
+        "beschreibung": "Ein schlichtes, nahezu ebenes Dach.",
+        "bauteile": []
+      },
+      {
+        "name": "Geneigtes Dach",
+        "beschreibung": "Ein leicht geneigtes Dach.",
+        "bauteile": []
+      }
+    ]
+  }
+]

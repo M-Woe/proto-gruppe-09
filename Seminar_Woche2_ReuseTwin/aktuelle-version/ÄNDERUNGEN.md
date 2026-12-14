@@ -65,7 +65,90 @@ Viele Bauteile haben in der IFC-Datei kein Material. Die Gruppe hat festgelegt:
     waren Revit-Anzeigefarben ohne Bedeutung.
   - Die Farben lassen sich in `src/material-colors.ts` ändern.
 
+## 7. Studio: Bauteillager (Schritt 1)
+- Links im Studio zeigt das Bauteillager dieselben gruppierten Bauteile wie die Tabelle im Inventory: Typ, Maße,
+  Material und Anzahl. Die vorhandene Gruppierungslogik wird von beiden Ansichten gemeinsam genutzt.
+- Die Startregeln nehmen Holz, Brettsperrholz und Stahl als lösbar an; Ortbeton-Bodenplatten und die U-Wand sowie
+  Bauteile ohne passende Regel gelten vorerst als nicht lösbar. Diese Annahmen stehen in `src/dismantling-rules.ts`
+  und sind im Studio entsprechend gekennzeichnet.
+- Nicht lösbare Einträge sind ausgegraut; „Nur lösbare“ blendet sie aus. Pro Typ wird „verfügbar / verwendet“
+  angezeigt; verwendet ist zunächst 0.
+- Anker stehen in einem eigenen Ordner nach Ankertyp. Die geometrisch freien Richtungen stammen aus derselben
+  Boxprüfung wie im Anker-Explorer; sie sind kein mechanischer Nachweis.
+
 ## Nicht verändert
 - der Python-Core (`core/`)
 - die IFC-Dateien
 - andere Ordner und Branches des Repos
+
+## 8. Chat entfernt und Oberfläche eingedeutscht (14.12.2026)
+- Das Chatfenster samt Eingabefeldern und Bedienelementen ist aus Inventar und Studio entfernt; beide Seiten binden das Chat-Modul nicht mehr ein.
+- Der Ollama-Proxy wurde aus Vite entfernt. Die Startdateien starten oder prüfen Ollama nicht; sie starten weiterhin nur den Core und die Webapp.
+- `src/chat.ts` bleibt erhalten, wird aber von keiner Seite mehr eingebunden und ist derzeit ungenutzt.
+- Seitentitel, Menüs, Steuerelemente, Statusanzeigen, Hinweise und Fehlermeldungen der drei Seiten sind auf Deutsch; IFC-Fachbegriffe und originale IFC-Werte bleiben unverändert.
+- Das Bauteillager nutzt den freien Platz in der Studio-Seitenleiste; der Lagerinhalt ist innerhalb des Panels scrollbar. `src/theme.css` blieb unverändert.
+
+## 9. Studio: Fundamente mit Ankern platzieren (Schritt 2b, 14.12.2026)
+- Punktfundamente CFE/CFF gelten nun als lösbar, da sie ausgegraben und über Anker neu gesetzt werden können. Ortbeton-Bodenplatten und die U-Wand bleiben nicht lösbar.
+- Die Studio-Arbeitsfläche zeigt ein 10-cm-Raster mit beschrifteten Achsen. Fundamente lassen sich aus dem Lager ziehen oder anklicken, am Raster platzieren, verschieben, in 90°-Schritten drehen und wieder ins Lager zurücklegen. Bei Klick wird ein freier Rasterplatz ohne Überlagerung mit der Ausgangsgeometrie gewählt.
+- Die Originalgeometrie des Fundaments und die im Anker-Explorer über das Trägerbauteil zugeordneten Anker werden als unabhängige Kopien dargestellt. Geometrisch freie Bewegungsrichtungen erscheinen als Pfeile mit Hinweisen; sie sind kein mechanischer Nachweis.
+- Der Lagerzähler unterscheidet verfügbare und verwendete Fundamente sowie die automatisch platzierten Anker. Der Entwurf wird lokal im Browser als Liste aus Bauteil-ID, Position und Drehung gespeichert und nach erneutem Laden wiederhergestellt.
+- Der abgeschnittene linken Panel-Überschrift wurde zusätzlicher Innenabstand gegeben. `src/theme.css` und die anderen Seiten blieben unverändert.
+
+## 10. Studio: Platziermodus korrigiert (14.12.2026)
+- Die Studio-Arbeitsfläche startet ohne sichtbares Bestandsgebäude. „Bestand einblenden“ zeigt die Originalmodelle transparent und nicht anklickbar.
+- Ein Klick oder Enter auf ein Fundament im Lager startet eine Vorschau, die der Maus folgt und am 10-cm-Raster einrastet. R bzw. „Drehen 90°“ dreht die Vorschau; ein Klick setzt ab, Esc bricht ab. Ein Ziehen aus dem Lager bleibt als direkte Platzierung möglich.
+- Platzierte Fundamente können ausgewählt, verschoben, gedreht und mit Entf zurück ins Lager gelegt werden. Zähler und Speicherung im Browser bleiben erhalten.
+- Anker werden weiterhin aus den im Anker-Explorer gespeicherten Trägerbauteil-Zuordnungen mitgeklont. Im geprüften Browserzustand waren bei allen 16 erkannten Ankern die Trägerbauteile noch nicht zugeordnet; daher können diese Anker aktuell keinem Fundament sicher zugeordnet werden. Es wurden keine Zuordnungen geraten.
+- Nur Studio-Dateien und `src/student.css` wurden angepasst; `src/theme.css` und andere Seiten blieben unverändert.
+
+## 11. Studio: Materialfarben, Raster und Ausrichtung (14.12.2026)
+- Platzierungskopien verwenden nun die Materialfarben aus dem Viewer statt des transparenten Ghost-Anzeigematerials; sie werden deckend dargestellt. Auch die vom ausgeblendeten Quellmesh übernommene Sichtbarkeit wird für die Kopie zurückgesetzt.
+- Das 10-cm-Raster bleibt erhalten; Linien im 1-m-Abstand sind durch eine kräftigere Palettenfarbe und höhere Deckkraft besser ablesbar.
+- Die sichtbaren Hintergrundpunkte kamen von der dekorativen Ripple-Fläche, nicht aus einer Modell-Punktwolke. Sie ist nur im Studio deaktiviert. Sichtbare Ankerkugeln wurden entfernt; unsichtbare Hover-Ziele und Richtungspfeile bleiben.
+- Die Kopie wird anhand der längsten waagrechten IFC-Elementachse gegen die Rasterachsen ausgerichtet. Die gespeicherten 90°-Drehungen bleiben relativ zu dieser Grundausrichtung; danach rastet die Position weiterhin am Raster ein.
+- `src/theme.css` und die anderen Seiten blieben unverändert.
+
+## 12. Studio: Raster, Ausrichtung und einzeln platzierbare Anker (14.12.2026)
+- Die Sichtbarkeit der 10-cm-, 1-m- und 10-m-Rasterlinien passt sich weich an den Zoom an; die Linienbreite bleibt gleich.
+- Die längsten waagrechten Kanten der Fundamente und Wände werden aus den tatsächlichen GLB-Meshes gemessen. Die Messwerte und der gemeinsame Gebäudewinkel erscheinen in der Browserkonsole. Für das geladene Modell beträgt der Winkel 7,6824°; die Platzierungskopie des getesteten Fundaments liegt mit einem Restwinkel von rund 0,000002° innerhalb der 0,1°-Toleranz.
+- Fundamente werden ohne automatisch mitgeklonte Anker gesetzt. Die 16 erkannten Anker sind eigenständige IFC-Geometrien; sie lassen sich einzeln auf platzierte Bauteile setzen, drehen, bewegen, lösen und zurück ins Lager legen. Beim Entfernen eines Trägerfundaments gehen befestigte Anker ebenfalls zurück ins Lager.
+- Ankerbelegung, Trägerbauteil, Position und Drehung werden im Browser gespeichert. Der Lagerzähler unterscheidet verfügbare und verwendete Fundamente und Anker.
+- Pfeile und Hinweise zeigen geometrisch freie Richtungen aus der bestehenden Ankeranalyse; sie sind kein mechanischer Nachweis. `src/theme.css`, IFC-Daten und andere Seiten blieben unverändert.
+
+## 13. Studio: Ankerwinkel und Rasterlinien (14.12.2026)
+- Auf die Ankergeometrie wird vor der Flächenausrichtung dieselbe gemessene Gebäudewinkelkorrektur von 7,6824° angewendet. Der Restwinkel wird in der Flächenebene gegen die Trägerkante geprüft; bei sechs getesteten Ankertypen lag er zwischen rund 0,000002° und 0,0103° und damit jeweils unter 0,1°. Ältere gespeicherte Ankerplatzierungen werden einmalig gekennzeichnet und aktualisiert.
+- Die Rasterlinien verwenden die vorhandenen Salbeigrün- und Textfarben aus `src/theme.css`. 10-cm-Linien sind dunkler, 1-m-Linien bleiben am kräftigsten; das zoomabhängige Ausblenden bleibt erhalten.
+- Die bisher ausgelassene Null-Linie wird als 1-m-Achsenraster ergänzt. Achsenpfeile bleiben darüber sichtbar. `src/theme.css` und andere Seiten wurden nicht verändert.
+
+## 14. Studio: Schritt 2c – lösbare Bauteile platzieren
+- Die Platzierung aus dem Lager ist nicht mehr auf Fundamente beschränkt. Alle lösbaren Bauteile mit verfügbarer 3D-Geometrie lassen sich per Klick, Tastatur oder Drag-and-drop mit derselben Vorschau und den bestehenden Raster-, Dreh-, Verschiebe- und Entfernen-Funktionen einsetzen.
+- Bereits gespeicherte Platzierungen aller Bauteiltypen werden nach dem Neuladen wiederhergestellt. Statusmeldungen benennen das jeweilige Bauteil statt pauschal ein Fundament.
+- Es wurde keine neue automatische Verbindung oder Einrastlogik an Ankern ergänzt; Anker werden weiterhin separat auf bereits platzierte Bauteile gesetzt.
+
+## 15. Studio: Schritt 2c – Bauteile an Anker anschließen (14.12.2026)
+- `src/anchor-rules.ts` enthält die editierbaren, als Annahmen gekennzeichneten Anschlussregeln: zulässige Bauteilgruppen, nur geometrisch offene Freiheitsgrade und Maßvergleich zwischen kleinster Anker-Bounding-Box-Ausdehnung und Bauteilstärke mit ±10 mm Toleranz.
+- Ein ausgewählter platzierter Anker zeigt mögliche Bauteile, Ankermaß, offene und gesperrte Richtungen sowie geometrische Bestandsnachbarn. Die Nachbarn sind ausdrücklich nur Bounding-Box-Hinweise und kein Nachweis einer früheren Verbindung.
+- Anschlussvorschauen richten das Bauteil nach einer erlaubten Anker-Richtung aus. Unpassende Typen, Maße oder gesperrte Richtungen werden rot dargestellt; die Platzierung wird verhindert. R wechselt nur zwischen erlaubten Richtungen.
+- Die Verbindung samt Anker-ID und ankerlokaler Position/Ausrichtung wird im Browser gespeichert. Beim Wiederherstellen und Bewegen des Trägerbauteils bleibt das angeschlossene Bauteil mit dem Anker verbunden; Entfernen gibt es ins Lager zurück.
+- Im geprüften IFC-Bestand sind die Freiheitsgrade aller 16 Anker geometrisch gesperrt; Anker-IFC-Verknüpfungen zu Bauteilen fehlen. Daher werden derzeit keine Bauteile als passend angeboten und Anschlussversuche bleiben gesperrt, statt eine Verbindung zu behaupten. `src/theme.css`, IFC-Daten und andere Seiten blieben unverändert.
+
+## 16. Studio: Bauteile auf Flächen platzieren (14.12.2026)
+- Die Lösbarkeit ist nur noch eine Kennzeichnung und sperrt Bauteile oder Anker nicht mehr. Nicht lösbare Einträge bleiben auswählbar und werden nicht ausgegraut; der optionale Filter „Nur lösbare“ bleibt erhalten.
+- Die ursprüngliche IFC-Ausrichtung bleibt erhalten. R dreht um 90° um die Hochachse, K kippt um 90°; der Kippwinkel wird zusammen mit der Position und Drehung im bestehenden Browserentwurf gespeichert.
+- Vorschau und Verschieben erkennen per Raycast die Oberfläche platzierter Bauteile und richten die Geometrie dort bündig aus; ohne Treffer wird auf das 10-cm-Bodenraster bei z = 0 zurückgefallen.
+- Beim Verschieben wird zusätzlich mit 5-cm-Toleranz an den Welt-Bounding-Box-Flächen, -Kanten und -Ecken vorhandener Bauteile gefangen. Der Arbeitsbereich zeigt kurz an, woran gefangen wurde.
+- `ÄNDERUNGEN.md` und `REFLEXION.md` ergänzt; `src/theme.css`, andere Seiten und IFC-Daten blieben unverändert.
+
+## 17. Studio: Schritt 2c – Anschlussrichtung und Kontaktfläche (14.12.2026)
+- Die Anschlussrichtung im neuen Entwurf wird nun als Annahme aus der Montagefläche des Ankers bestimmt: Sie zeigt von der Fläche weg. Die geometrischen Freiheitsgrade des Bestands bleiben sichtbar, sind aber ausdrücklich nur Information und sperren keine Richtung.
+- Wände, Stützen und Schwellen aus den für den Ankertyp angenommenen Gruppen bleiben bei fehlenden oder nicht vergleichbaren Maßen in der Kandidatenliste und werden als „Maß ungeprüft“ gekennzeichnet. Vergleichbare Maße werden weiterhin mit ±10 mm Toleranz geprüft; bekannte Abweichungen werden abgelehnt.
+- Eine Anschlussvorschau legt die Anschlussfläche bündig an die abgewandte Ankerfläche. R dreht das Bauteil in 90°-Schritten auf dieser Fläche; Links/Rechts verschiebt es entlang seiner Achse in 10-cm-Schritten. Verbindung und Ankerposition bleiben im Browserentwurf gespeichert.
+- Gespeicherte ältere Anker ohne Montageflächennormale werden aus ihrer gespeicherten Ausrichtung migriert. Der Browser-Test bestätigte auf einer Fundamentoberseite die angenommene Richtung +Z, obwohl die Bestandsanalyse alle Freiheitsgrade als gesperrt meldete.
+- Typische Geometrie und Maßangaben werden aus IFC-/Bounding-Box-Daten abgeleitet; sie sind keine Verbindungs- oder Sicherheitsnachweise. `src/theme.css`, andere Seiten und IFC-Daten blieben unverändert.
+
+## 18. Studio: Geführter Entwurf (14.12.2026)
+- Ein geführter Ablauf mit den sieben Schritten Größe, Fundamente, Wände Nord/Ost/Süd/West und Dach ist im Studio der Standard. Die zwei Beispieloptionen pro Schritt liegen in `src/guided-steps.json`; die Bauteil-ID-Listen sind zunächst leer.
+- Optionen, Begründungen und aktueller Schritt werden im Browser gespeichert und nach erneutem Laden wiederhergestellt. Die Zusammenfassung zeigt alle Entscheidungen; „Neu beginnen“ setzt den Ablauf zurück.
+- Der Umschalter „Geführter Entwurf | Freies Platzieren“ lässt die bestehende 3D-Platzierung unverändert erreichbar. Im geführten Modus sind 3D-Steuerung und Platzieraktionen deaktiviert; im freien Modus wird der bisherige Arbeitsablauf wieder freigegeben.
+- Die Oberfläche nutzt bestehende Theme-Variablen und Studio-spezifische Regeln in `src/student.css`. Es wurden keine Berechnungen, 3D- oder Grundrissfunktionen ergänzt; `src/theme.css` und andere Seiten blieben unverändert.

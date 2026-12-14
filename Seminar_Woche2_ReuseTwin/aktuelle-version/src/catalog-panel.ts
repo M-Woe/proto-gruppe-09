@@ -103,7 +103,7 @@ export class CatalogPanel {
     this.svg.append(this.svgGroup);
     this.twoDRoot.append(this.svg);
 
-    const modeSeg = h("div", { class: "catalog-seg", role: "group", "aria-label": "Gebaeude oder Katalog" });
+    const modeSeg = h("div", { class: "catalog-seg", role: "group", "aria-label": "Gebäude oder Katalog" });
     const building = h("button", { type: "button", "data-mode": "building", title: "Das Gebäude in seinen IFC-Koordinaten" }, "Gebäude");
     const catalog = h("button", { type: "button", "data-mode": "catalog", title: "Bauteilkatalog" }, "Bauteilkatalog");
     building.onclick = () => this.set("building");

@@ -12,41 +12,11 @@ import {
   number as fmtNumber, propertyLabel, psetLabel, thickness as fmtThickness, volume as fmtVolume, yesNo,
 } from "./de";
 import type { Evidence, Part, Parts, Value } from "./parts";
+import { groupParts, groupPartsByType, sizeText, type PartGroup } from "./part-groups";
 
 /** Wonach sortiert werden kann. */
 type SortKey = "displayName" | "type" | "storey" | "model" | "material" | "length" | "width" | "height"
   | "area" | "volume" | "count";
-
-/** Gleiche Bauteile (gleiche Bezeichnung, gleicher Typ, gleiches Material, gleiche Maße auf den cm). */
-interface PartGroup {
-  key: string;
-  parts: Part[];
-}
-
-/** Woran „dasselbe Bauteil" erkannt wird. Das Modell zählt nicht mit. */
-function groupKey(p: Part): string {
-  const r = (v: Value): string => (typeof v.value === "number" ? v.value.toFixed(2) : "–");
-  return [p.displayName, p.type, p.materialLabel.label, r(p.length), r(p.width), r(p.height)].join("|");
-}
-
-/** Fasst gleiche Bauteile zusammen; die Reihenfolge der Liste bleibt erhalten. */
-function groupParts(list: Part[]): PartGroup[] {
-  const map = new Map<string, PartGroup>();
-  for (const p of list) {
-    const key = groupKey(p);
-    let g = map.get(key);
-    if (!g) { g = { key, parts: [] }; map.set(key, g); }
-    g.parts.push(p);
-  }
-  return [...map.values()];
-}
-
-/** Die Maße kurz: „9,96 × 0,05 × 2,80 m" – leer, wenn eines fehlt. */
-function sizeText(p: Part): string {
-  const v = [p.length.value, p.width.value, p.height.value];
-  if (!v.every((x) => typeof x === "number")) return "";
-  return `${v.map((x) => fmtNumber(x as number, 2)).join(" × ")} m`;
-}
 
 /** Die verschiedenen Werte einer Gruppe, kurz: einer allein, sonst „n Geschosse" o. ä. */
 function distinct(values: string[]): string[] {
@@ -345,13 +315,7 @@ export class PartsPanel {
 
     // Ordner nach Bauteiltyp (z. B. „Außenwand"): zugeklappt eine Zeile mit der Gesamtzahl, aufgeklappt die
     // verschiedenen Varianten mit ihrer Anzahl. Ein Ordner mit ausgewähltem Bauteil öffnet sich von selbst.
-    const folders = new Map<string, PartGroup[]>();
-    for (const g of rows) {
-      const name = g.parts[0].type;
-      const list2 = folders.get(name) ?? [];
-      list2.push(g);
-      folders.set(name, list2);
-    }
+    const folders = groupPartsByType(rows);
     const searching = !!this.filters.search;
     const frag = document.createDocumentFragment();
     for (const [name, variants] of folders) {

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Inventory · Reuse Twin</title>
+    <title>Inventar · Reuse Twin</title>
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="stylesheet" href="/src/student.css" />
     <link rel="stylesheet" href="/src/theme.css" />
@@ -12,43 +12,28 @@
   </head>
   <body class="shell inventory student">
     <header class="shell-top">
-      <nav class="shell-tabs" aria-label="Pages">
-        <a href="/import.html" id="tab-import">Import</a>
-        <a href="/" class="active" id="tab-inventory">Inventory</a>
+      <nav class="shell-tabs" aria-label="Seiten">
+        <a href="/import.html" id="tab-import">IFC-Import</a>
+        <a href="/" class="active" id="tab-inventory">Inventar</a>
         <a href="/studio.html" id="tab-studio">Studio</a>
       </nav>
-      <div class="shell-tools" id="toolbar" role="group" aria-label="View">
-        <button id="frame" class="secondary small" type="button" title="Fit the model in view (F)">Frame</button>
+      <div class="shell-tools" id="toolbar" role="group" aria-label="Ansicht">
+        <button id="frame" class="secondary small" type="button" title="Modell in die Ansicht einpassen (F)">Ansicht einpassen</button>
       </div>
       <div class="shell-controls">
-        <select id="model" class="pill" aria-label="Model"></select>
-        <div id="model-visibility" class="model-visibility" role="group" aria-label="Models in the 3D view"></div>
+        <select id="model" class="pill" aria-label="Modell"></select>
+        <div id="model-visibility" class="model-visibility" role="group" aria-label="Modelle in der 3D-Ansicht"></div>
       </div>
-      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch light / dark mode"></button>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Helles und dunkles Design umschalten"></button>
     </header>
 
-    <!-- Links: Anker-Explorer (oben) und der Chat (unten) -->
+    <!-- Links: Anker-Explorer -->
     <aside class="shell-left split">
       <section id="slot-left" aria-label="Anker-Explorer">
         <div class="column-head"><h2 class="section-title">Anker-Explorer</h2></div>
         <div class="slot-body" id="left-top">
           <p class="slot-note">Wähle einen Anker im 3D-Modell aus, um seine konstruktiven Eigenschaften und Anschlüsse zu untersuchen.</p>
         </div>
-      </section>
-      <section id="chat-panel" aria-label="Chat with a local language model">
-        <div class="column-head">
-          <h2 class="section-title">✦ Chat</h2>
-          <span id="chat-status" class="chip"><span class="dot busy"></span><span class="text">checking…</span></span>
-        </div>
-        <ol id="chat-log" aria-live="polite"></ol>
-        <form id="chat-form">
-          <textarea id="chat-input" rows="3" maxlength="4000" placeholder="Ask something…"
-            aria-label="Message to the language model"></textarea>
-          <div class="chat-actions">
-            <button id="chat-clear" class="secondary small" type="button" title="Start a new conversation">Clear</button>
-            <button type="submit">Send</button>
-          </div>
-        </form>
       </section>
     </aside>
 
@@ -71,7 +56,7 @@
     </aside>
 
     <footer class="shell-bottom">
-      <span class="shell-label">Inventory</span>
+      <span class="shell-label">Inventar</span>
       <span id="status" role="status"></span>
       <span class="spacer"></span>
       <span class="ev-key" title="Belegklasse jedes Werts: woher er bekannt ist">
@@ -81,7 +66,7 @@
         <span title="in der IFC-Datei nicht vorhanden"><i class="evd ev-unknown"></i>nicht vorhanden</span>
       </span>
     </footer>
-    <div id="offline" role="alertdialog" aria-label="Core not running" hidden></div>
+    <div id="offline" role="alertdialog" aria-label="Datenkern nicht erreichbar" hidden></div>
     <div id="toast" role="status"></div>
     <script type="module" src="/src/inventory.ts"></script>
   </body>

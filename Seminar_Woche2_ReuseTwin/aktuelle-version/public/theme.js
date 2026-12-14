@@ -15,8 +15,8 @@
     const button = document.getElementById("theme-toggle");
     if (button) {
       button.innerHTML = theme === "dark" ? sun : moon;
-      button.title = (theme === "dark" ? "Switch to light mode" : "Switch to dark mode") +
-        (stored() ? " · ⌥-click: follow the system" : " · following the system");
+      button.title = (theme === "dark" ? "Zum hellen Design wechseln" : "Zum dunklen Design wechseln") +
+        (stored() ? " · Alt-/Wahltaste-Klick: Systemeinstellung verwenden" : " · Systemeinstellung wird verwendet");
     }
     window.dispatchEvent(new CustomEvent("themechange", { detail: theme }));
   }

@@ -2,8 +2,10 @@ import * as THREE from "three";
 import { api, type IngestResult } from "./api";
 import { AnchorAnalysisPanel, kindLabel } from "./anchor-analysis";
 import {
+  anchorTypeLabel,
   classificationLabels,
   connectionLabels,
+  detectAnchorRecords,
   errorMessage,
   readAnchorRecords,
   writeAnchorRecords,
@@ -26,17 +28,6 @@ const statusOptions: [ClassificationStatus, string][] = (
   ["unclassified", "candidate", "manually_confirmed", "geometrically_detected", "ifc_relationship_confirmed"] as ClassificationStatus[]
 ).map((status) => [status, classificationLabels[status]]);
 
-/** Woran ein Anker automatisch erkannt wird: die deutsche Bezeichnung „Anker" (aus dem IFC-Namen, z. B. „anclajes metálicos"). */
-/** Der Ankertyp auf Deutsch: „A2-A2_anclajes metálicos" → „Anker A2-A2". */
-function anchorTypeLabel(type: string): string {
-  if (!type) return "Anker ohne Typ";
-  const code = type.replace(/[_\s-]*ancla(je|jes)\s+met[aá]lic[oa]s?/i, "").trim();
-  return code === type ? type : code ? `Anker ${code}` : "Anker";
-}
-
-function looksLikeAnchor(part: Part): boolean {
-  return part.type === "Anker";
-}
 function referenceId(ref: IfcReference): string {
   return partId(ref.model, ref.key);
 }
@@ -167,7 +158,7 @@ export class AnchorExplorer {
     const filters = h("div", { class: "anchor-filters" }, this.search, this.modelFilter, this.typeFilter);
     this.list = h("div", { class: "anchor-list", role: "list", "aria-label": "Erfasste Anker" });
     this.editor = h("section", { class: "anchor-editor", "aria-label": "Ankerinformationen" });
-    this.detailSlot = h("section", { class: "anchor-detail-slot", "aria-label": "Anker-Detailviewer" });
+    this.detailSlot = h("section", { class: "anchor-detail-slot", "aria-label": "Anker-Detailansicht" });
     this.componentList = h("section", { class: "anchor-component-list", "aria-label": "Ankerkomponenten" });
     this.selectedInfo = h("section", { class: "anchor-info", "aria-label": "Bauteilinformationen" });
     this.detail = new AnchorDetailViewer(page, this.detailSlot, (ref, additive) => {
@@ -218,27 +209,8 @@ export class AnchorExplorer {
    */
   private detectAnchors(): void {
     if (this.storageError) return;
-    const known = new Set(this.records.flatMap((record) => [record.root, ...record.components].map(referenceId)));
-    const added: AnchorRecord[] = [];
-    for (const part of this.page.parts.parts) {
-      if (!looksLikeAnchor(part) || known.has(part.id)) continue;
-      const fingerprint = this.page.modelFingerprint(part.model);
-      if (!fingerprint) continue;
-      added.push({
-        anchorId: crypto.randomUUID(),
-        root: { model: part.model, fingerprint, key: part.key, globalId: part.globalId },
-        anchorType: part.objectType || part.typeName || part.displayName,
-        components: [],
-        host: null,
-        classificationStatus: "candidate",
-        classificationSource: "IFC-Name",
-        classificationRationale: `Laut IFC-Name ein Anker: „${part.objectType || part.name}"`,
-        connectionStatus: "unknown",
-        connectionEvidence: "",
-        updatedAt: new Date().toISOString(),
-      });
-    }
-    if (added.length) this.commit([...this.records, ...added]);
+    const next = detectAnchorRecords(this.page.parts.parts, this.records, (model) => this.page.modelFingerprint(model));
+    if (next !== this.records) this.commit(next);
   }
 
   /**
@@ -319,7 +291,7 @@ export class AnchorExplorer {
     const selected = this.page.selection.selectedParts();
     this.createButton.disabled = !!this.storageError || selected.length !== 1 || !selected[0].part;
     this.createButton.title = selected.length !== 1
-      ? "Wähle genau ein IFC-Element in der Tabelle oder im Hauptviewer aus."
+      ? "Wähle genau ein IFC-Element in der Tabelle oder in der Hauptansicht aus."
       : "Erfasst das ausgewählte IFC-Element separat als unklassifiziert.";
   }
 
@@ -610,9 +582,9 @@ export class AnchorExplorer {
         infoRow("Höhe", formatValue(part.height, " m")),
         infoRow("Durchmesser", diameter ? rawValue(diameter.value) : rawValue(null, "unknown")),
         infoRow("Volumen", formatValue(part.volume, " m³"))),
-      h("h4", {}, "Importierte Property-Sets"),
+      h("h4", {}, "Importierte Eigenschaftssätze"),
       psetSection,
-      h("p", { class: "anchor-provenance-note" }, "IFC-Namen, Klassen, IDs, Material- und Property-Set-Angaben stammen aus dem Import. Maße und Volumen sind mit ihrer Belegklasse gekennzeichnet."),
+      h("p", { class: "anchor-provenance-note" }, "IFC-Namen, Klassen, IDs, Material- und Eigenschaftssatz-Angaben stammen aus dem Import. Maße und Volumen sind mit ihrer Belegklasse gekennzeichnet."),
     );
   }
 
@@ -970,11 +942,11 @@ class AnchorDetailViewer {
     );
 
     const canvasWrap = h("div", { class: "anchor-canvas-wrap" });
-    this.canvas = h("canvas", { class: "anchor-detail-canvas", "aria-label": "Unabhängiger 3D-Detailviewer für die Ankergruppe" }) as HTMLCanvasElement;
+    this.canvas = h("canvas", { class: "anchor-detail-canvas", "aria-label": "Unabhängige 3D-Detailansicht der Ankergruppe" }) as HTMLCanvasElement;
     this.message = h("div", { class: "anchor-detail-message" },
       "Wähle einen Anker im 3D-Modell oder in der Liste aus, um seine Detailansicht zu öffnen.");
     this.status = h("div", { class: "anchor-detail-status", role: "status" },
-      "Die Detailansicht verändert weder den Hauptviewer noch die IFC-Geometrie.");
+      "Die Detailansicht verändert weder die Hauptansicht noch die IFC-Geometrie.");
     canvasWrap.append(this.canvas, this.message);
     const analysisSlot = h("div", { class: "anchor-analysis-slot" });
     this.analysis = new AnchorAnalysisPanel(this.page, () => this.viewer, analysisSlot);
@@ -1060,7 +1032,7 @@ class AnchorDetailViewer {
     this.generation += 1;
     this.message.hidden = false;
     this.message.textContent = "Wähle einen Anker im 3D-Modell oder in der Liste aus, um seine Detailansicht zu öffnen.";
-    this.status.textContent = "Die Detailansicht verändert weder den Hauptviewer noch die IFC-Geometrie.";
+    this.status.textContent = "Die Detailansicht verändert weder die Hauptansicht noch die IFC-Geometrie.";
     this.mode.disabled = true;
     this.explosion.disabled = true;
     this.clippingToggle.disabled = true;
@@ -1160,7 +1132,7 @@ class AnchorDetailViewer {
       });
     } catch (error) {
       this.message.hidden = false;
-      this.message.textContent = `WebGL-Detailviewer konnte nicht gestartet werden: ${errorMessage(error)}`;
+      this.message.textContent = `WebGL-Detailansicht konnte nicht gestartet werden: ${errorMessage(error)}`;
       this.status.textContent = "Prüfe, ob der Browser WebGL2 unterstützt und aktiviert hat.";
       throw error;
     }

@@ -3,7 +3,6 @@
 // (Quelle) und was er aus der Geometrie berechnet hat (berechnet). Die Anker-Metadaten liegen getrennt von
 // den IFC-Dateien; der Viewer liest die importierte Geometrie nur.
 import { failed, openPage } from "./page";
-import { initChat } from "./chat";
 import { h } from "./dom";
 import { PartsPanel } from "./parts-panel";
 import { InfoCard } from "./info-card";
@@ -15,8 +14,6 @@ import {
 } from "./catalog";
 import { CatalogPanel } from "./catalog-panel";
 import { AnchorExplorer } from "./anchor-explorer";
-
-initChat();
 
 openPage().then((page) => {
   if (!page) return;
@@ -212,7 +209,7 @@ openPage().then((page) => {
     resizer.addEventListener("pointercancel", stop);
   }
 
-  // --- Die linke Spalte: Anker-Explorer breiter oder schmaler ziehen, Chat ein- und ausklappen ----------
+  // --- Die linke Spalte: Anker-Explorer breiter oder schmaler ziehen -------------------------------
   const leftColumn = document.querySelector<HTMLElement>(".shell-left");
   if (leftColumn) {
     const resizer = h("div", { class: "anchor-resizer", title: "Anker-Explorer breiter oder schmaler ziehen" });
@@ -231,19 +228,5 @@ openPage().then((page) => {
     const stop = () => { dragging = false; };
     resizer.addEventListener("pointerup", stop);
     resizer.addEventListener("pointercancel", stop);
-  }
-  // Der Chat ist zunaechst eingeklappt, damit der Anker-Explorer Platz hat.
-  const chatPanel = document.getElementById("chat-panel");
-  const chatHead = chatPanel?.querySelector<HTMLElement>(".column-head");
-  if (chatPanel && chatHead) {
-    const chatToggle = h("button", { type: "button", class: "secondary small chat-toggle", "aria-expanded": "false",
-      title: "Chat ein- oder ausklappen" }, "▸") as HTMLButtonElement;
-    chatPanel.classList.add("collapsed");
-    chatToggle.onclick = () => {
-      const off = chatPanel.classList.toggle("collapsed");
-      chatToggle.textContent = off ? "▸" : "▾";
-      chatToggle.setAttribute("aria-expanded", off ? "false" : "true");
-    };
-    chatHead.append(chatToggle);
   }
 }).catch(failed);

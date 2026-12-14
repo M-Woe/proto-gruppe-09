@@ -18,22 +18,33 @@ export class ApiError extends Error {
   }
 }
 
+export function labelGlbStatus(status: string): string {
+  const labels: Record<string, string> = {
+    ok: "vorhanden",
+    failed: "fehlgeschlagen",
+    no_body: "keine Körper",
+    no_representation: "keine Darstellung",
+    not_run: "nicht ausgeführt",
+  };
+  return labels[status] ?? status;
+}
+
 async function call<T>(method: "GET" | "POST" | "DELETE", path: string): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, { method });
   } catch {
-    throw new ApiError(0, "the core is not reachable");
+    throw new ApiError(0, "Der Datenkern ist nicht erreichbar.");
   }
   if (!res.ok) {
-    let detail = res.statusText;
+    let detail = `Anfrage fehlgeschlagen (HTTP ${res.status})`;
     try {
       const j = await res.json();
-      detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+      if (j.detail !== undefined) detail += `: ${typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail)}`;
     } catch {
       /* non-JSON error body */
     }
-    throw new ApiError(res.status, `${res.status}: ${detail}`);
+    throw new ApiError(res.status, detail);
   }
   return (await res.json()) as T;
 }
@@ -59,15 +70,16 @@ function uploadIfc(file: File, geometry: boolean, onProgress: (fraction: number)
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) return resolve(JSON.parse(xhr.responseText) as ImportJob);
-      let detail = xhr.statusText;
+      let detail = `Anfrage fehlgeschlagen (HTTP ${xhr.status})`;
       try {
-        detail = JSON.parse(xhr.responseText).detail ?? detail;
+        const body = JSON.parse(xhr.responseText);
+        if (body.detail !== undefined) detail += `: ${body.detail}`;
       } catch {
         /* non-JSON body */
       }
-      reject(new ApiError(xhr.status, `${xhr.status}: ${detail}`));
+      reject(new ApiError(xhr.status, detail));
     };
-    xhr.onerror = () => reject(new ApiError(0, "the core is not reachable"));
+    xhr.onerror = () => reject(new ApiError(0, "Der Datenkern ist nicht erreichbar."));
     xhr.send(file);
   });
 }
