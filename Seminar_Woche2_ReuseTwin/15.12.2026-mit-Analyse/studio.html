@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Studio · Reuse Twin</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/student.css" />
+    <link rel="stylesheet" href="/src/theme.css" />
+    <script src="/theme.js"></script>
+    <script src="/shell.js"></script>
+  </head>
+  <body class="shell studio student-studio student">
+    <header class="shell-top">
+      <nav class="shell-tabs" aria-label="Seiten">
+        <a href="/import.html" id="tab-import">IFC-Import</a>
+        <a href="/" id="tab-inventory">Inventar</a>
+        <a href="/studio.html" class="active" id="tab-studio">Studio</a>
+        <a href="/analyse.html" id="tab-analyse">Analyse</a>
+      </nav>
+      <div class="shell-tools" id="toolbar" role="group" aria-label="Ansicht">
+        <button id="frame" class="secondary small" type="button" title="Modell in die Ansicht einpassen (F)">Ansicht einpassen</button>
+      </div>
+      <div class="shell-controls">
+        <select id="model" class="pill" aria-label="Modell"></select>
+        <div id="model-visibility" class="model-visibility" role="group" aria-label="Modelle in der 3D-Ansicht"></div>
+      </div>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Helles und dunkles Design umschalten"></button>
+    </header>
+
+    <!-- Links: Arbeitsbereich mit Bauteillager -->
+    <aside class="shell-left">
+      <section id="slot-left" aria-label="Arbeitsbereich">
+        <div class="column-head"><h2 class="section-title">Arbeitsbereich</h2></div>
+        <div class="slot-body" id="left-top">
+          <p class="slot-note">Bauteile und Anker des geladenen Modells.</p>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Arbeitsfläche: das Modell auf dem Punktraster -->
+    <main class="shell-center guided-mode" id="viewport">
+      <div class="seg studio-mode-switch" id="studio-mode-switch" role="group" aria-label="Studio-Modus">
+        <button type="button" data-studio-mode="guided" aria-pressed="true">Geführter Entwurf</button>
+        <button type="button" data-studio-mode="free" aria-pressed="false">Freies Platzieren</button>
+      </div>
+      <section id="guided-design" class="guided-design-panel" aria-label="Geführter Entwurf">
+        <p class="guided-design-loading">Geführter Entwurf wird geladen …</p>
+      </section>
+      <canvas class="ripples" id="ripples"></canvas>
+      <canvas class="stage-canvas" id="canvas"></canvas>
+      <div id="sheet-hint" class="sheet-hint" hidden>
+        <strong>Arbeitsfläche</strong>
+        <span>Das Modell ist hier sichtbar; die Bauteile und Anker findest du links im Lager.</span>
+      </div>
+    </main>
+
+    <footer class="shell-bottom">
+      <span class="shell-label">Studio</span>
+      <span id="status" role="status"></span>
+      <span class="spacer"></span>
+      <span class="ev-key" title="Belegklasse jedes Werts: woher er bekannt ist">
+        <span><i class="evd ev-source"></i>Quelle</span>
+        <span><i class="evd ev-computed"></i>berechnet</span>
+        <span><i class="evd ev-inferred"></i>abgeleitet</span>
+        <span><i class="evd ev-verified"></i>bestätigt</span>
+        <span><i class="evd ev-unknown"></i>unbekannt</span>
+      </span>
+    </footer>
+    <div id="offline" role="alertdialog" aria-label="Datenkern nicht erreichbar" hidden></div>
+    <div id="toast" role="status"></div>
+    <script type="module" src="/src/studio.ts"></script>
+  </body>
+</html>
