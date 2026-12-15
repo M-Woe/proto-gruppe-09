@@ -64,6 +64,8 @@ interface GuidedTotals {
 }
 
 const STORAGE_KEY = "reuseTwin.guidedDesign.v1";
+/** Wird vom Reiter Analyse gelesen (src/analyse.ts). */
+export const GUIDED_SELECTION_KEY = "reuseTwin.guidedDesign.selection.v1";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -443,7 +445,22 @@ export class GuidedDesign {
       + " Die Lösbarkeit folgt der bestehenden Lösbarkeitsregel.");
   }
 
+  /** Für den Reiter Analyse: die gewählten Bauteil-IDs je Schritt (nur lesen, ändert den Entwurf nicht). */
+  private publishSelection(): void {
+    try {
+      const steps = this.selectedOptions().map(({ stepIndex, option }) => ({
+        titel: this.steps[stepIndex].titel,
+        option: option.name,
+        bauteile: [...option.bauteile],
+      }));
+      window.localStorage.setItem(GUIDED_SELECTION_KEY, JSON.stringify({ version: 1, savedAt: new Date().toISOString(), steps }));
+    } catch {
+      /* Analyse zeigt dann keinen geführten Entwurf an */
+    }
+  }
+
   private render(): void {
+    this.publishSelection();
     const notice = this.storageNotice
       ? h("p", { class: "guided-design-error", role: "alert" }, this.storageNotice)
       : null;

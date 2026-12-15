@@ -174,3 +174,12 @@ Viele Bauteile haben in der IFC-Datei kein Material. Die Gruppe hat festgelegt:
 
 ## 22. Studio: Bauteillager im Kataloglayout und NURBS-Quader (15.12.2026)
 - Die exportierten Bauteile werden nach Typ in Katalogorientierung auf Reihen verteilt, mit 0,5 m Abstand und Typ-/ID-Textobjekten. Quader mit höchstens 2 % Volumenabweichung werden als Brep/NURBS ausgegeben; andere Geometrien bleiben Meshes. Der Exporthinweis nennt die Anzahlen beider Geometrietypen.
+
+## 23. Neuer Reiter Analyse: Entwurf gegen das Bauteillager auswerten (15.12.2026)
+- Neben „Studio“ gibt es den Reiter „Analyse“ (`analyse.html`, `src/analyse.ts`, `src/analyse.css`). Das Studio bleibt unverändert; in den anderen Seiten kam nur der Link in der Reiterleiste dazu.
+- „Rhino-Entwurf hochladen (.3dm)“ liest eine in Rhino 8 entworfene Datei im Browser (`src/rhino-import.ts`, rhino3dm wird erst beim Upload geladen). Gezählt werden Körper (Brep, Extrusion, Mesh, SubD, Block); Texte und Kurven nicht.
+- Jedes Objekt wird über seine GlobalId mit dem Lager abgeglichen: User Text „GlobalId“ (Pavillon-Skripte) oder „ID“ (Export aus dem Studio), sonst der Objektname. Mehrere Objekte mit derselben ID (zerschnittene oder kopierte Teile) zählen als ein Lagerbauteil. Objekte ohne bekannte ID zählen als „neu“ und werden nach Ebene gruppiert.
+- Lager = alle Bauteile mit 3D-Geometrie aus den importierten Modellen ohne Öffnungen; doppelte GlobalIds zählen einmal (`src/analyse-core.ts`). Volumen: berechnetes Volumen, sonst Hüllquader bis 5 m³, sonst unbekannt.
+- Auch der Studio-Entwurf lässt sich auswerten: „Studio: Freies Platzieren“ liest die platzierten Bauteile und Anker, „Studio: Geführter Entwurf“ die gewählten Bauteile je Schritt. Dafür legt der geführte Entwurf seine Auswahl zusätzlich unter `reuseTwin.guidedDesign.selection.v1` im Browser ab; sonst ändert sich am Studio nichts.
+- Die Auswertung zeigt Kennzahlen (Stück und Volumen in %), die Übersicht je Bauteiltyp mit Balken, neue Teile, verbaute Bauteile nach Typ (GlobalId, Material, Lagermaß, Stücke, Ebene) und einklappbar die nicht verwendeten Lagerteile. „Als PDF speichern“ öffnet den Druckdialog (A4, helles Design aus `src/theme.css`).
+- Test mit `pavillon-v5.3dm`: 188 von 300 Lagerbauteilen (63 %), 281 Stücke; zwei zusätzlich gezeichnete Quader ohne ID erscheinen als „neu“.
