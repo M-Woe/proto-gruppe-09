@@ -33,6 +33,8 @@ export interface Page {
   /** The source-file fingerprint and placement used by the shared viewer. */
   modelFingerprint(label: string): string | null;
   modelOffset(label: string): [number, number, number];
+  /** Translation from a model's loaded GLB coordinates to its original IFC world coordinates (metres). */
+  modelOrigin(label: string): [number, number, number] | null;
   /** Die gemeinsame Auswahl aller Ansichten (3D-Viewer, Tabelle, Infokarte). */
   readonly selection: Selection;
   /** Meldet jede Änderung der Auswahl (die eindeutigen Ids der Bauteile). */
@@ -323,6 +325,10 @@ export async function openPage(): Promise<Page | null> {
     model: (label = active) => fetchModel(label),
     modelFingerprint: (label) => summaries.get(label)?.source.sha256 ?? null,
     modelOffset: (label) => offsets.get(label) ?? [0, 0, 0],
+    modelOrigin: (label) => {
+      const origin = origins.get(label);
+      return origin ? [origin[0], origin[1], origin[2]] : null;
+    },
     selection,
     onSelect: (fn) => void listeners.push(fn),
     focusSelection: () => viewer.focus(selection.selectedParts().map((p) => ({ model: p.model, key: p.key }))),

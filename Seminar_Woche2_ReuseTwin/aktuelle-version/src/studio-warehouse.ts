@@ -9,12 +9,13 @@ import {
 } from "./anchor-rules";
 import { MISSING } from "./de";
 import { assessDismantling, type DismantlingAssessment } from "./dismantling-rules";
-import { h } from "./dom";
+import { h, toast } from "./dom";
 import { groupParts, groupPartsByType, sizeText, type PartGroup } from "./part-groups";
 import type { Page } from "./page";
 import type { Part } from "./parts";
 import { partId } from "./selection";
 import type { StudioAnchorPlacementRecord } from "./studio-design";
+import type { WarehouseExportItem } from "./rhino-export";
 
 function anchorPartId(record: AnchorRecord): string {
   return partId(record.root.model, record.root.key);
@@ -29,6 +30,7 @@ export class StudioWarehouse {
   private readonly body: HTMLElement;
   private readonly connectionPanel: HTMLElement;
   private readonly filter: HTMLInputElement;
+  private readonly exportButton: HTMLButtonElement;
   private readonly openTypes = new Set<string>();
   private readonly openAnchorTypes = new Set<string>();
   private readonly directionResults = new Map<string, AnchorConnectionDirection[] | null>();
@@ -56,11 +58,16 @@ export class StudioWarehouse {
       "aria-label": "Nur lösbare Bauteile anzeigen",
     }) as HTMLInputElement;
     this.filter.onchange = () => this.render();
+    this.exportButton = h("button", {
+      type: "button",
+      class: "secondary small",
+      onclick: () => { void this.export3dm(); },
+    }, "Als .3dm herunterladen") as HTMLButtonElement;
     this.directionAnalysis = new AnchorAnalysisPanel(page, () => page.viewer, document.createElement("div"));
     this.anchorRecords = this.loadAnchorRecords();
 
     this.root.append(
-      h("div", { class: "studio-warehouse-heading" }, h("h3", {}, "Bauteillager")),
+      h("div", { class: "studio-warehouse-heading" }, h("h3", {}, "Bauteillager"), this.exportButton),
       this.connectionPanel,
       h("label", { class: "studio-warehouse-filter" }, this.filter, "Nur lösbare"),
       h("p", { class: "studio-warehouse-assumption" },
@@ -256,6 +263,57 @@ export class StudioWarehouse {
     this.renderConnectionPanel();
     this.body.prepend(anchors);
     if (notice) this.body.prepend(notice);
+  }
+
+  private warehouseExportItems(): { items: WarehouseExportItem[]; skipped: number } {
+    const anchorIds = new Set(this.anchorRecords.map(anchorPartId));
+    const items: WarehouseExportItem[] = [];
+    let skipped = 0;
+    const add = (part: Part | undefined, kind: WarehouseExportItem["kind"], type: string): void => {
+      if (!part) {
+        if (!this.filter.checked) skipped++;
+        return;
+      }
+      const solvable = assessDismantling(part).solvable;
+      if (this.filter.checked && !solvable) return;
+      if (!part.hasGeometry) {
+        skipped++;
+        return;
+      }
+      items.push({ part, kind, type, solvable });
+    };
+
+    for (const part of this.page.parts.parts) {
+      if (!anchorIds.has(part.id)) add(part, "part", part.type);
+    }
+    for (const anchor of this.anchorRecords) {
+      add(this.page.parts.get(anchorPartId(anchor)), "anchor", anchorTypeLabel(anchor.anchorType));
+    }
+    return { items, skipped };
+  }
+
+  private async export3dm(): Promise<void> {
+    const { items, skipped } = this.warehouseExportItems();
+    if (!items.length) {
+      toast(skipped
+        ? `${skipped} Bauteile haben keine 3D-Geometrie und können nicht exportiert werden.`
+        : "Keine Bauteile entsprechen dem aktuellen Filter.", true);
+      return;
+    }
+
+    this.exportButton.disabled = true;
+    this.exportButton.textContent = "3dm wird erstellt …";
+    try {
+      const { downloadWarehouse3dm } = await import("./rhino-export");
+      const count = await downloadWarehouse3dm(this.page, items);
+      const skippedText = skipped ? ` ${skipped} Bauteile ohne 3D-Geometrie wurden ausgelassen.` : "";
+      toast(`${count} Bauteile als .3dm heruntergeladen.${skippedText}`);
+    } catch (error) {
+      toast(`.3dm-Export fehlgeschlagen: ${errorMessage(error)}`, true);
+    } finally {
+      this.exportButton.disabled = false;
+      this.exportButton.textContent = "Als .3dm herunterladen";
+    }
   }
 
   private renderConnectionPanel(): void {

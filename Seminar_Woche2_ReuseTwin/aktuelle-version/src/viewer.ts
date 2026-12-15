@@ -317,6 +317,18 @@ export class Viewer {
     }));
   }
 
+  /** Original element meshes and their loaded-model transforms, independent of temporary arrangements. */
+  elementMeshes(model: string, key: string): { geometry: THREE.BufferGeometry; transform: THREE.Matrix4 }[] {
+    const element = this.states.get(model)?.elements.get(key);
+    if (!element) return [];
+    this.scene.updateMatrixWorld(true);
+    return element.meshes.map((mesh) => {
+      const parent = mesh.parent?.matrixWorld ?? new THREE.Matrix4();
+      const home = mesh.userData.home as THREE.Matrix4;
+      return { geometry: mesh.geometry, transform: new THREE.Matrix4().multiplyMatrices(parent, home) };
+    });
+  }
+
   /** The model the panels talk about (its elements are picked, coloured and framed). */
   activeModel(): string | null {
     return this.active;

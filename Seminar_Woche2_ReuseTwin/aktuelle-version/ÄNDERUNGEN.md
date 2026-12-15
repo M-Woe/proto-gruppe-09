@@ -164,3 +164,9 @@ Viele Bauteile haben in der IFC-Datei kein Material. Die Gruppe hat festgelegt:
 - `src/wall-suggestions.ts` schlägt je Wandseite bis zu drei Kombinationen aus noch nicht verwendeten Lagerwänden vor. Die Ziele sind möglichst viele IFC-Öffnungen, möglichst wenige lange geschlossene Wände und möglichst wenige nicht lösbare Wände; die Längentoleranz beträgt ±10 cm. Die statischen JSON-Optionen bleiben erhalten.
 - Bei 61 ARC-Wänden mit messbarer Länge sind auf allen vier Seiten sowohl 3 × 4 m als auch 4 × 5 m mit unterschiedlichen Bauteilen belegbar. Im geprüften ST-Modell gab es keine Wände mit messbarer Geometrie.
 - Die IFC-Daten belegen Öffnungen über `IfcRelVoidsElement`, aber keinen Fenstereinbau; die Oberfläche nennt die Gruppe deshalb „mit Öffnung“. Die automatische Auswahl ist ein Vorschlag, kein Nachweis einer baulichen oder statischen Eignung.
+
+## 21. Studio: Bauteillager als Rhino-Datei exportieren (15.12.2026)
+- Im Studio-Bauteillager steht „Als .3dm herunterladen“ zur Verfügung. Der Export enthält die im Lager sichtbaren Bauteile und Anker; der Filter „Nur lösbare“ wird berücksichtigt. Teile ohne 3D-Geometrie werden ausgelassen und in der Rückmeldung gezählt.
+- Die Meshes verwenden Meter und ihre ursprünglichen IFC-Weltkoordinaten. Layer sind nach Bauteiltyp und darunter nach Material geordnet; ihre Farben nutzen die Theme- und Materialpalette.
+- Jedes Objekt erhält die IFC-Bauteil-ID als Namen sowie User Text für ID, Typ, Material, Maße, Lösbarkeit und Modell. Der Dateiname enthält das Exportdatum.
+- `rhino3dm` und die WebAssembly-Datei werden erst beim Export geladen. Die IFC-Import-, Inventar- und übrigen Studio-Funktionen bleiben unverändert.

@@ -14,6 +14,7 @@
     "gen:api": "openapi-typescript http://127.0.0.1:8765/openapi.json -o src/api.gen.ts"
   },
   "dependencies": {
+    "rhino3dm": "^9.2.0",
     "three": "0.186.1"
   },
   "devDependencies": {
