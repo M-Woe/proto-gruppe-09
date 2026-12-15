@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Analyse · Reuse Twin</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/student.css" />
+    <link rel="stylesheet" href="/src/theme.css" />
+    <link rel="stylesheet" href="/src/analyse.css" />
+    <script src="/theme.js"></script>
+    <script src="/shell.js"></script>
+  </head>
+  <body class="shell studio analyse">
+    <header class="shell-top">
+      <nav class="shell-tabs" aria-label="Seiten">
+        <a href="/import.html" id="tab-import">IFC-Import</a>
+        <a href="/" id="tab-inventory">Inventar</a>
+        <a href="/studio.html" id="tab-studio">Studio</a>
+        <a href="/analyse.html" class="active" id="tab-analyse">Analyse</a>
+      </nav>
+      <div class="shell-controls"></div>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Helles und dunkles Design umschalten"></button>
+    </header>
+
+    <!-- Analyse: einen Entwurf (Rhino-Datei oder Studio) mit dem Bauteillager abgleichen -->
+    <main class="shell-center analyse-main" id="viewport">
+      <section class="analyse-sources card-box" aria-label="Entwurf wählen">
+        <h2 class="section-title">Entwurf auswerten</h2>
+        <div class="analyse-source-row">
+          <button type="button" id="upload-button">Rhino-Entwurf hochladen (.3dm)</button>
+          <input type="file" id="upload" accept=".3dm" hidden />
+          <button type="button" class="secondary" id="from-free">Studio: Freies Platzieren</button>
+          <button type="button" class="secondary" id="from-guided">Studio: Geführter Entwurf</button>
+          <span class="spacer"></span>
+          <button type="button" id="print" disabled>Als PDF speichern</button>
+        </div>
+        <p class="analyse-hint">Bauteile, die in Rhino aus dem exportierten Bauteillager kopiert oder zerschnitten werden, behalten ihre GlobalId und werden erkannt. Neu gezeichnete Teile ohne GlobalId zählen als „neu“.</p>
+      </section>
+      <div id="report" class="analyse-report"></div>
+    </main>
+
+    <footer class="shell-bottom">
+      <span class="shell-label">Analyse</span>
+      <span id="status" role="status"></span>
+    </footer>
+    <div id="offline" role="alertdialog" aria-label="Datenkern nicht erreichbar" hidden></div>
+    <div id="toast" role="status"></div>
+    <script type="module" src="/src/analyse.ts"></script>
+  </body>
+</html>

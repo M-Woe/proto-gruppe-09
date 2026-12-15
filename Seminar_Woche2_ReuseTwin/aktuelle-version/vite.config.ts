@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: "dist",
       emptyOutDir: true,
-      rollupOptions: { input: { inventory: "index.html", import: "import.html", studio: "studio.html" } },
+      rollupOptions: { input: { inventory: "index.html", import: "import.html", studio: "studio.html", analyse: "analyse.html" } },
     },
   };
 });

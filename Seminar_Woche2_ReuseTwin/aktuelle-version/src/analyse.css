@@ -1,0 +1,59 @@
+/* Reiter Analyse (15.12.2026): Auswertung eines Entwurfs. Nutzt nur die Variablen aus theme.css. */
+body.shell.analyse .analyse-main { overflow: hidden auto; padding: 8px 24px 40px; }
+.analyse-sources, .analyse-report > * { max-width: 1100px; width: 100%; box-sizing: border-box; margin-left: auto; margin-right: auto; }
+.card-box { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 20px; }
+.analyse-source-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.analyse-source-row .spacer { flex: 1; }
+.analyse-hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+.analyse-empty { color: var(--muted); text-align: center; margin-top: 60px; }
+
+.analyse-report { display: flex; flex-direction: column; gap: 18px; margin-top: 18px; }
+.analyse-head { padding: 6px 4px 0; }
+.analyse-eyebrow { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+.analyse-head h1 { font-size: 30px; margin: 4px 0; color: var(--text); letter-spacing: -.01em; }
+.analyse-head p { margin: 0; color: var(--soft); }
+
+.analyse-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; width: 100%; }
+.analyse-kpi { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.analyse-kpi strong { font-size: 24px; color: var(--accent-ink); font-weight: 600; }
+.analyse-kpi span { font-size: 12px; color: var(--soft); }
+
+.analyse-block { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 20px; width: 100%; box-sizing: border-box; }
+.analyse-block h2 { font-size: 17px; margin: 0 0 10px; color: var(--text); }
+.analyse-type { margin-top: 14px; }
+.analyse-type h3 { font-size: 14px; margin: 0 0 6px; color: var(--text); }
+.analyse-type h3 span { font-weight: 400; color: var(--muted); font-size: 12px; }
+.analyse-note { color: var(--muted); font-size: 12px; margin: 8px 0 0; padding-left: 18px; }
+p.analyse-note { padding-left: 0; }
+
+.analyse-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.analyse-table th { text-align: left; font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); padding: 5px 8px; }
+.analyse-table td { border-bottom: 1px solid var(--line); padding: 4px 8px; color: var(--text); vertical-align: top; }
+.analyse-table code { font-size: 11px; background: none; color: var(--soft); }
+.analyse-overview td:nth-child(2), .analyse-overview td:nth-child(3), .analyse-overview td:nth-child(5) { text-align: right; white-space: nowrap; }
+.analyse-overview td:nth-child(4) { width: 40%; }
+.analyse-overview tr:last-child td { font-weight: 600; border-bottom: none; }
+.analyse-bar { display: block; height: 8px; border-radius: 999px; background: var(--chip); overflow: hidden; margin-top: 4px; }
+.analyse-bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+
+.analyse-unused summary { cursor: pointer; list-style: revert; }
+.analyse-unused summary h2 { display: inline; }
+
+/* Druck / „Als PDF speichern“: nur die Auswertung, A4 hoch, helles Design */
+@media print {
+  @page { size: A4; margin: 14mm 12mm; }
+  /* immer das helle Design aus theme.css, auch wenn gerade dunkel eingestellt ist */
+  :root, :root[data-theme="dark"] { --card: #fff; --bg: #fff; --shadow: none; --text: #28332b; --soft: #53634c; --muted: #879477;
+    --line: #e4dcc7; --chip: #f0eadb; --accent: #c8643b; --accent-ink: #a64d29; }
+  html, body.shell { height: auto; overflow: visible; display: block; background: #fff; }
+  .shell-top, .shell-bottom, .analyse-sources, #toast, #offline { display: none !important; }
+  body.shell.analyse .analyse-main { overflow: visible; padding: 0; }
+  .analyse-report { margin: 0; gap: 10px; }
+  .analyse-block, .analyse-kpi { box-shadow: none; border: 1px solid var(--line); }
+  .analyse-kpis { grid-template-columns: repeat(4, 1fr); }
+  .analyse-break { break-before: page; }
+  .analyse-type, .analyse-table tr { break-inside: avoid; }
+  .analyse-type h3 { break-after: avoid; }
+  .analyse-unused:not([open]) { display: none; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
