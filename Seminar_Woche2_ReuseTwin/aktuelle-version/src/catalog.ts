@@ -363,11 +363,11 @@ export function orientationOf(
  * Drehung (keine Spiegelung, keine Skalierung); dafuer wird im Zweifel die duennste Ausdehnung
  * umgekehrt - das sieht man bei einem Bauteil am wenigsten.
  */
-function rotationFor(
+export function catalogRotation(
   axes: ElementFrame["axes"],
   half: [number, number, number],
   target: [number, number, number],
-): M3 {
+): number[] {
   const current: M3 = [
     axes.x[0], axes.x[1], axes.x[2],
     axes.y[0], axes.y[1], axes.y[2],
@@ -416,7 +416,7 @@ export function buildCatalog(parts: Parts, frames: Map<string, Map<string, Eleme
       centre: frame.centre, axes: frame.axes,
       slot: [0, 0, 0],
       half: orientation.half,
-      rotation: rotationFor(frame.axes, half, orientation.target),
+      rotation: catalogRotation(frame.axes, half, orientation.target),
     });
   }
   return items;

@@ -1,8 +1,9 @@
 import rhino3dm from "rhino3dm";
 import wasmUrl from "rhino3dm/rhino3dm.wasm?url";
 import * as THREE from "three";
-import type { Mesh as RhinoMesh } from "rhino3dm";
-import { categoryOf } from "./catalog";
+import {
+  buildCatalog, catalogRotation, catalogSections, categoryOf, CATEGORY_ORDER, orientationOf,
+} from "./catalog";
 import { MISSING } from "./de";
 import { partFamily } from "./material-colors";
 import { sizeText } from "./part-groups";
@@ -77,16 +78,48 @@ function safeLayerName(name: string): string {
   return name.replace(/::/g, " - ").trim() || MISSING;
 }
 
-function addItemMesh(
-  output: RhinoMesh,
+type Point3 = [number, number, number];
+
+interface OrientedGeometry {
+  vertices: Point3[];
+  faces: [number, number, number][];
+  min: Point3;
+  max: Point3;
+  volume: number;
+}
+
+interface PreparedItem {
+  item: WarehouseExportItem;
+  typeName: string;
+  layer: string;
+  categoryOrder: number;
+  catalogOrder: number;
+  geometry: OrientedGeometry;
+  x: number;
+  rowY: number;
+}
+
+interface LayoutRow {
+  typeName: string;
+  rowY: number;
+  depth: number;
+  items: PreparedItem[];
+}
+
+const PART_GAP = 0.5;
+const ROW_WIDTH = 56;
+const ROW_GAP = 1;
+const TYPE_TEXT_HEIGHT = 0.16;
+const ID_TEXT_HEIGHT = 0.03;
+
+function orientedGeometry(
   meshes: ReturnType<Page["viewer"]["elementMeshes"]>,
-  offset: [number, number, number],
-  origin: [number, number, number],
-): number {
-  const vertices = output.vertices;
-  const faces = output.faces;
+  rotation: number[],
+): OrientedGeometry {
   const point = new THREE.Vector3();
-  let triangles = 0;
+  const vertices: Point3[] = [];
+  const faces: [number, number, number][] = [];
+  let volume = 0;
 
   for (const source of meshes) {
     const positions = source.geometry.getAttribute("position");
@@ -94,39 +127,143 @@ function addItemMesh(
     const index = source.geometry.getIndex();
     const count = index?.count ?? positions.count;
     if (count % 3 !== 0) throw new Error("Ein Bauteilmesh enthält keine vollständigen Dreiecke.");
-    const vertexOffset = vertices.count;
+    const vertexOffset = vertices.length;
+    const sourceVertices: Point3[] = [];
     for (let i = 0; i < positions.count; i++) {
       point.fromBufferAttribute(positions, i).applyMatrix4(source.transform);
-      // Remove the viewer-only alignment, then convert glTF Y-up coordinates back to IFC Z-up.
-      vertices.add(
-        point.x - offset[0] + origin[0],
-        -(point.z - offset[2]) + origin[1],
-        point.y - offset[1] + origin[2],
-      );
+      const oriented: Point3 = [
+        rotation[0] * point.x + rotation[3] * point.y + rotation[6] * point.z,
+        rotation[1] * point.x + rotation[4] * point.y + rotation[7] * point.z,
+        rotation[2] * point.x + rotation[5] * point.y + rotation[8] * point.z,
+      ];
+      sourceVertices.push(oriented);
+      vertices.push(oriented);
     }
+    const reference = sourceVertices[0];
+    let signedVolume = 0;
     for (let i = 0; i < count; i += 3) {
       const a = index ? index.getX(i) : i;
       const b = index ? index.getX(i + 1) : i + 1;
       const c = index ? index.getX(i + 2) : i + 2;
-      faces.addFace(vertexOffset + a, vertexOffset + b, vertexOffset + c);
-      triangles++;
+      const pa = sourceVertices[a];
+      const pb = sourceVertices[b];
+      const pc = sourceVertices[c];
+      if (!pa || !pb || !pc) {
+        throw new Error("Ein Bauteilmesh enthält ungültige Dreiecke.");
+      }
+      faces.push([vertexOffset + a, vertexOffset + b, vertexOffset + c]);
+      const ax = pa[0] - reference[0], ay = pa[1] - reference[1], az = pa[2] - reference[2];
+      const bx = pb[0] - reference[0], by = pb[1] - reference[1], bz = pb[2] - reference[2];
+      const cx = pc[0] - reference[0], cy = pc[1] - reference[1], cz = pc[2] - reference[2];
+      signedVolume += (
+        ax * (by * cz - bz * cy) +
+        ay * (bz * cx - bx * cz) +
+        az * (bx * cy - by * cx)
+      ) / 6;
     }
+    volume += Math.abs(signedVolume);
   }
 
-  if (!triangles || !output.normals.computeNormals() || !output.isValid) {
-    throw new Error("Für ein Bauteil konnte kein gültiges Rhino-Mesh erstellt werden.");
+  if (!faces.length) throw new Error("Für ein Bauteil konnte kein gültiges Mesh erstellt werden.");
+  const min: Point3 = [Infinity, Infinity, Infinity];
+  const max: Point3 = [-Infinity, -Infinity, -Infinity];
+  for (const vertex of vertices) for (let axis = 0; axis < 3; axis++) {
+    min[axis] = Math.min(min[axis], vertex[axis]);
+    max[axis] = Math.max(max[axis], vertex[axis]);
   }
-  return triangles;
+  return { vertices, faces, min, max, volume };
 }
 
-export async function downloadWarehouse3dm(page: Page, items: WarehouseExportItem[]): Promise<number> {
-  const prepared = items.map((item) => {
-    const origin = page.modelOrigin(item.part.model);
-    if (!origin) throw new Error(`Die IFC-Weltposition von ${item.part.modelFile} ist nicht verfügbar.`);
+function layoutRows(items: PreparedItem[]): LayoutRow[] {
+  const groups = new Map<string, PreparedItem[]>();
+  for (const item of items) {
+    const group = groups.get(item.typeName) ?? [];
+    group.push(item);
+    groups.set(item.typeName, group);
+  }
+
+  const orderedGroups = [...groups.entries()].sort((a, b) =>
+    a[1][0].categoryOrder - b[1][0].categoryOrder || a[0].localeCompare(b[0], "de"));
+  const rows: LayoutRow[] = [];
+  let nextY = 0;
+  for (const [typeName, group] of orderedGroups) {
+    group.sort((a, b) => a.catalogOrder - b.catalogOrder);
+    let x = 0;
+    let depth = 0;
+    let rowItems: PreparedItem[] = [];
+    const finishRow = (): void => {
+      if (!rowItems.length) return;
+      rows.push({ typeName, rowY: nextY, depth, items: rowItems });
+      nextY += depth + ROW_GAP;
+      x = 0;
+      depth = 0;
+      rowItems = [];
+    };
+
+    for (const item of group) {
+      const width = item.geometry.max[0] - item.geometry.min[0];
+      if (rowItems.length && x + width > ROW_WIDTH) finishRow();
+      item.x = x;
+      item.rowY = nextY;
+      rowItems.push(item);
+      x += width + PART_GAP;
+      depth = Math.max(depth, item.geometry.max[2] - item.geometry.min[2]);
+    }
+    finishRow();
+  }
+  return rows;
+}
+
+function isBox(geometry: OrientedGeometry): boolean {
+  const volume = (geometry.max[0] - geometry.min[0]) *
+    (geometry.max[1] - geometry.min[1]) *
+    (geometry.max[2] - geometry.min[2]);
+  return volume > 0 && geometry.volume > 0 && Math.abs(geometry.volume - volume) / volume <= 0.02;
+}
+
+export async function downloadWarehouse3dm(
+  page: Page,
+  items: WarehouseExportItem[],
+): Promise<{ count: number; nurbs: number; mesh: number }> {
+  const frames = page.viewer.elementFrames();
+  const catalogItems = buildCatalog(page.parts, frames);
+  const catalogById = new Map(catalogItems.map((item) => [item.id, item]));
+  const catalogOrder = new Map<string, number>();
+  let order = 0;
+  for (const section of catalogSections(catalogItems)) {
+    for (const group of section.groups) {
+      for (const item of group.items) catalogOrder.set(item.id, order++);
+    }
+  }
+  const catalogRankFallback = new Map(items.map((item, index) => [item.part.id, order + index]));
+  const prepared: PreparedItem[] = items.map((item) => {
+    const frame = frames.get(item.part.model)?.get(item.part.key);
+    if (!frame) throw new Error(`Die Katalogausrichtung von ${item.part.displayName} ist nicht verfügbar.`);
+    const half: Point3 = [
+      (frame.max[0] - frame.min[0]) / 2,
+      (frame.max[1] - frame.min[1]) / 2,
+      (frame.max[2] - frame.min[2]) / 2,
+    ];
+    const catalogItem = catalogById.get(item.part.id);
+    const rotation = catalogItem?.rotation ?? (() => {
+      const orientation = orientationOf(categoryOf(item.part), frame.axes, half);
+      return catalogRotation(frame.axes, half, orientation.target);
+    })();
     const meshes = page.viewer.elementMeshes(item.part.model, item.part.key);
     if (!meshes.length) throw new Error(`Die Geometrie von ${item.part.displayName} ist nicht verfügbar.`);
-    return { item, origin, offset: page.modelOffset(item.part.model), meshes, layer: layerType(item) };
+    const typeName = item.kind === "anchor" ? "Anker" : item.part.type;
+    return {
+      item,
+      typeName,
+      layer: layerType(item),
+      categoryOrder: CATEGORY_ORDER.indexOf(categoryOf(item.part)),
+      catalogOrder: catalogOrder.get(item.part.id) ?? catalogRankFallback.get(item.part.id)!,
+      geometry: orientedGeometry(meshes, rotation),
+      x: 0,
+      rowY: 0,
+    };
   });
+  const rows = layoutRows(prepared);
   const rhino = await rhino3dm({ locateFile: (path) => path.endsWith(".wasm") ? wasmUrl : path });
   const file = new rhino.File3dm();
   file.applicationName = "Reuse Twin";
@@ -134,7 +271,10 @@ export async function downloadWarehouse3dm(page: Page, items: WarehouseExportIte
 
   const parentLayers = new Map<string, { index: number; id: string; color: ReturnType<typeof rgb> }>();
   const materialLayers = new Map<string, number>();
-  for (const { item, origin, offset, meshes, layer } of prepared) {
+
+  const ensureLayers = (preparedItem: PreparedItem): { parentIndex: number; materialIndex: number } => {
+    const { item } = preparedItem;
+    const layer = preparedItem.layer;
     let parent = parentLayers.get(layer);
     if (!parent) {
       const color = themeColour(TYPE_THEME_COLOURS[layer] ?? "--soft");
@@ -153,25 +293,105 @@ export async function downloadWarehouse3dm(page: Page, items: WarehouseExportIte
       if (layerIndex < 0) throw new Error(`Der Material-Layer „${material}“ konnte nicht angelegt werden.`);
       materialLayers.set(materialKey, layerIndex);
     }
+    return { parentIndex: parent.index, materialIndex: layerIndex };
+  };
 
-    const mesh = new rhino.Mesh();
-    addItemMesh(mesh, meshes, offset, origin);
+  const addText = (
+    text: string,
+    name: string,
+    layerIndex: number,
+    x: number,
+    y: number,
+    height: number,
+    justification: typeof rhino.TextJustification[keyof typeof rhino.TextJustification],
+  ): void => {
     const attributes = new rhino.ObjectAttributes();
     attributes.layerIndex = layerIndex;
-    attributes.name = item.part.key;
-    const userText: Record<string, string> = {
-      ID: item.part.key,
-      Typ: item.type,
-      Material: material,
-      Maße: sizeText(item.part) || MISSING,
-      Lösbar: item.solvable ? "ja" : "nein",
-      Modell: item.part.modelFile,
-    };
-    for (const [key, value] of Object.entries(userText)) {
-      if (!attributes.setUserString(key, value)) throw new Error(`Das Rhino-Attribut „${key}“ konnte nicht gesetzt werden.`);
+    attributes.name = name;
+    const plane = new rhino.Plane(
+      new rhino.Point3d(x, y, 0.01),
+      new rhino.Vector3d(1, 0, 0),
+      new rhino.Vector3d(0, 1, 0),
+    );
+    const id = file.objects.addText(text, plane, height, "Arial", false, false, justification, attributes);
+    if (!id || id === "00000000-0000-0000-0000-000000000000") {
+      throw new Error(`Der Text „${text}“ konnte nicht in die Rhino-Datei geschrieben werden.`);
     }
-    if (!file.objects.addMesh(mesh, attributes)) {
-      throw new Error(`Das Bauteil ${item.part.key} konnte nicht in die Rhino-Datei geschrieben werden.`);
+  };
+
+  let nurbsCount = 0;
+  let meshCount = 0;
+  for (const row of rows) {
+    const firstLayers = ensureLayers(row.items[0]);
+    addText(
+      row.typeName,
+      `Typ: ${row.typeName}`,
+      firstLayers.parentIndex,
+      0,
+      row.rowY + row.depth + 0.2,
+      TYPE_TEXT_HEIGHT,
+      rhino.TextJustification.BottomLeft,
+    );
+    for (const preparedItem of row.items) {
+      const { item, geometry } = preparedItem;
+      const { materialIndex } = ensureLayers(preparedItem);
+      const width = geometry.max[0] - geometry.min[0];
+      const depth = geometry.max[2] - geometry.min[2];
+      const height = geometry.max[1] - geometry.min[1];
+      const attributes = new rhino.ObjectAttributes();
+      attributes.layerIndex = materialIndex;
+      attributes.name = item.part.key;
+      const nurbs = isBox(geometry);
+      const userText: Record<string, string> = {
+        ID: item.part.key,
+        Typ: item.type,
+        Material: item.part.materialLabel.label || MISSING,
+        Maße: sizeText(item.part) || MISSING,
+        Lösbar: item.solvable ? "ja" : "nein",
+        Modell: item.part.modelFile,
+        Geometrie: nurbs ? "NURBS" : "Mesh",
+      };
+      for (const [key, value] of Object.entries(userText)) {
+        if (!attributes.setUserString(key, value)) {
+          throw new Error(`Das Rhino-Attribut „${key}“ konnte nicht gesetzt werden.`);
+        }
+      }
+
+      if (nurbs) {
+        const box = new rhino.BoundingBox(
+          new rhino.Point3d(preparedItem.x, preparedItem.rowY, 0),
+          new rhino.Point3d(preparedItem.x + width, preparedItem.rowY + depth, height),
+        );
+        const brep = rhino.Brep.createFromBox(box);
+        if (!brep || !file.objects.addBrep(brep, attributes)) {
+          throw new Error(`Das NURBS-Bauteil ${item.part.key} konnte nicht geschrieben werden.`);
+        }
+        nurbsCount++;
+      } else {
+        const mesh = new rhino.Mesh();
+        for (const vertex of geometry.vertices) {
+          mesh.vertices.add(
+            preparedItem.x + vertex[0] - geometry.min[0],
+            preparedItem.rowY + geometry.max[2] - vertex[2],
+            vertex[1] - geometry.min[1],
+          );
+        }
+        for (const [a, b, c] of geometry.faces) mesh.faces.addFace(a, b, c);
+        if (!mesh.normals.computeNormals() || !mesh.isValid || !file.objects.addMesh(mesh, attributes)) {
+          throw new Error(`Das Mesh-Bauteil ${item.part.key} konnte nicht geschrieben werden.`);
+        }
+        meshCount++;
+      }
+
+      addText(
+        item.part.key,
+        `ID: ${item.part.key}`,
+        materialIndex,
+        preparedItem.x + width / 2,
+        preparedItem.rowY - 0.12,
+        ID_TEXT_HEIGHT,
+        rhino.TextJustification.BottomCenter,
+      );
     }
   }
 
@@ -195,5 +415,5 @@ export async function downloadWarehouse3dm(page: Page, items: WarehouseExportIte
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return prepared.length;
+  return { count: prepared.length, nurbs: nurbsCount, mesh: meshCount };
 }

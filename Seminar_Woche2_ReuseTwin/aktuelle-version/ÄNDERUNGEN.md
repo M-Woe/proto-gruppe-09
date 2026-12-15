@@ -171,3 +171,6 @@ Viele Bauteile haben in der IFC-Datei kein Material. Die Gruppe hat festgelegt:
 - Jedes Objekt erhält die IFC-Bauteil-ID als Namen sowie User Text für ID, Typ, Material, Maße, Lösbarkeit und Modell. Der Dateiname enthält das Exportdatum.
 - `rhino3dm` und die WebAssembly-Datei werden erst beim Export geladen. Die IFC-Import-, Inventar- und übrigen Studio-Funktionen bleiben unverändert.
 - Die `.3dm`-Datei wird im Rhino-8-Format geschrieben, damit Rhino 8 sie öffnen kann.
+
+## 22. Studio: Bauteillager im Kataloglayout und NURBS-Quader (15.12.2026)
+- Die exportierten Bauteile werden nach Typ in Katalogorientierung auf Reihen verteilt, mit 0,5 m Abstand und Typ-/ID-Textobjekten. Quader mit höchstens 2 % Volumenabweichung werden als Brep/NURBS ausgegeben; andere Geometrien bleiben Meshes. Der Exporthinweis nennt die Anzahlen beider Geometrietypen.

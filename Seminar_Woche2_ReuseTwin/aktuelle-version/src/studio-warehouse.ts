@@ -305,9 +305,12 @@ export class StudioWarehouse {
     this.exportButton.textContent = "3dm wird erstellt …";
     try {
       const { downloadWarehouse3dm } = await import("./rhino-export");
-      const count = await downloadWarehouse3dm(this.page, items);
+      const result = await downloadWarehouse3dm(this.page, items);
       const skippedText = skipped ? ` ${skipped} Bauteile ohne 3D-Geometrie wurden ausgelassen.` : "";
-      toast(`${count} Bauteile als .3dm heruntergeladen.${skippedText}`);
+      toast(
+        `${result.count} Bauteile als .3dm heruntergeladen. ` +
+        `${result.nurbs} Bauteile als NURBS, ${result.mesh} als Mesh.${skippedText}`,
+      );
     } catch (error) {
       toast(`.3dm-Export fehlgeschlagen: ${errorMessage(error)}`, true);
     } finally {
