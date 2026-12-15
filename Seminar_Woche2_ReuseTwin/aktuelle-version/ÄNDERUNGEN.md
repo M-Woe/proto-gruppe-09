@@ -170,3 +170,4 @@ Viele Bauteile haben in der IFC-Datei kein Material. Die Gruppe hat festgelegt:
 - Die Meshes verwenden Meter und ihre ursprünglichen IFC-Weltkoordinaten. Layer sind nach Bauteiltyp und darunter nach Material geordnet; ihre Farben nutzen die Theme- und Materialpalette.
 - Jedes Objekt erhält die IFC-Bauteil-ID als Namen sowie User Text für ID, Typ, Material, Maße, Lösbarkeit und Modell. Der Dateiname enthält das Exportdatum.
 - `rhino3dm` und die WebAssembly-Datei werden erst beim Export geladen. Die IFC-Import-, Inventar- und übrigen Studio-Funktionen bleiben unverändert.
+- Die `.3dm`-Datei wird im Rhino-8-Format geschrieben, damit Rhino 8 sie öffnen kann.

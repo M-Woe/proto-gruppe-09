@@ -175,7 +175,9 @@ export async function downloadWarehouse3dm(page: Page, items: WarehouseExportIte
     }
   }
 
-  const bytes = file.toByteArray();
+  const options = new rhino.File3dmWriteOptions();
+  options.version = 8;
+  const bytes = file.toByteArray(options);
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
   const blob = new Blob([buffer], { type: "application/octet-stream" });
